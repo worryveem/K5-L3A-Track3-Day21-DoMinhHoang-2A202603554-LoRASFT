@@ -1,0 +1,84 @@
+
+<!-- NỘP -->
+<section class="board" id="submit" data-sec="s6" data-group="Nộp" data-title="Nộp gì, chấm thế nào" style="--c:var(--s6);--ct:var(--s6t)">
+  <style>
+    #submit .dl{display:grid;grid-template-columns:auto 1fr;gap:calc(var(--u)*1) calc(var(--u)*1.1);font-size:calc(var(--u)*1.4);line-height:1.4;align-items:start}
+    #submit .dl i{font-style:normal;display:grid;place-items:center;width:calc(var(--u)*2.8);height:calc(var(--u)*2.8);border-radius:calc(var(--u)*.5);background:var(--ct);color:var(--c);font:800 calc(var(--u)*1.1)/1 var(--f-display)}
+    #submit .dl b{display:block;font-family:var(--f-display)}
+    #submit .dl span{color:var(--ink2);font-size:.94em}
+    #submit .val{display:grid;grid-template-columns:repeat(5,1fr);gap:calc(var(--u)*.7)}
+    #submit .val div{border-top:calc(var(--u)*.3) solid var(--vc);padding-top:calc(var(--u)*.6);font-size:calc(var(--u)*1.16);color:var(--ink2);line-height:1.38}
+    #submit .val b{display:block;font:700 calc(var(--u)*1.45)/1.22 var(--f-display);color:var(--ink);margin-bottom:.25em}
+  </style>
+  <div class="head"><div><div class="kick"><b>5</b>Nộp · hạn 23h59 GMT+7</div><h2>Chấm theo cách đo, không theo ai thắng</h2><p class="lede">Adapter thua base nhưng đo trung thực vẫn được điểm tốt. Phần không chạy được nhưng nói rõ trong REPORT thì không bị trừ.</p></div></div>
+  <div class="body" style="grid-template-rows:1fr auto;gap:calc(var(--u)*1.4)">
+    <div class="c12" style="display:grid;gap:calc(var(--u)*1.8);min-height:0">
+      <div class="col">
+        <span class="lbl">Bốn thứ cần nộp</span>
+        <div class="dl">
+          <i>1</i><div><b>Mask audit kèm nhận xét</b><span><code>submission/mask_audit.md</code></span></div>
+          <i>2</i><div><b>Bảng base (prompt tốt nhất) vs adapted</b><span>pass^k, token / task giải được, regression, nhãn live/recorded · <code>results/</code> + <code>submission/REPORT.md</code></span></div>
+          <i>3</i><div><b>Round-trip sau export</b><span><code>results/export.json</code></span></div>
+          <i>4</i><div><b>Adapter + file GGUF</b><span>để link (Drive/HF) trong REPORT, không commit</span></div>
+        </div>
+      </div>
+      <div class="col">
+        <pre class="term">python verify.py      <span class="d"># kiểm tra deliverable, không chấm ai thắng</span></pre>
+        <div class="callout bad"><b class="k">Mất điểm nặng</b>Số liệu bịa, hoặc số trong REPORT lệch với <code>results/</code>. <code>verify.py</code> tìm đúng hai số pass^k của <code>compare.json</code> trong REPORT.</div>
+        <p class="muted" style="margin:0;font-size:calc(var(--u)*1.15)">Thí nghiệm tuỳ chọn (micro-sweep, …) là bonus, tối đa +10. Thang điểm: <code>RUBRIC.md</code>. Mỗi thành viên tự nộp link repo lên LMS, điền <code>TEAM.md</code> (xem <code>SUBMISSION.md</code>).</p>
+      </div>
+    </div>
+    <div>
+      <span class="lbl">Năm câu hỏi người chấm đặt ra (RUBRIC.md)</span>
+      <div class="val">
+        <div style="--vc:var(--s5)"><b>Mask audit</b>Có in và đọc mask trước khi train? Giải thích vì sao tool result bị loại?</div>
+        <div style="--vc:var(--s4)"><b>So sánh công bằng</b>Base có prompt tốt nhất? Cùng task IDs, cùng k?</div>
+        <div style="--vc:var(--s1)"><b>Regression</b>Có đo contract không train? Kết luận khớp với số?</div>
+        <div style="--vc:var(--s0)"><b>Round-trip sau export</b>GGUF có chạy lại trên dev, so với điểm trước export?</div>
+        <div style="--vc:var(--s6)"><b>Trung thực</b>Số khớp <code>results/</code>? Run nào live, run nào recorded? Giới hạn nói rõ?</div>
+      </div>
+    </div>
+  </div>
+  <div class="foot"><span>Mẫu báo cáo một trang: <code>submission/REPORT.md</code>. Điền mọi ô <code>[điền …]</code>.</span><button class="next" data-go="faq">Hỏi đáp + sự cố →</button></div>
+</section>
+
+<section class="board" id="faq" data-sec="s7" data-group="Nộp" data-title="Hỏi đáp + sự cố" style="--c:var(--s7);--ct:var(--s7t)">
+  <style>
+    #faq .acc{columns:2;column-gap:calc(var(--u)*2.2);font-size:calc(var(--u)*1.2)}
+    #faq .acc details{padding:.6em 0}
+    #faq .acc details{break-inside:avoid}
+    #faq .acc summary .pill{margin-left:auto;font-size:.72em}
+  </style>
+  <div class="head"><div><div class="kick"><b>?</b>Nộp</div><h2>Hỏi đáp và sự cố hay gặp</h2><p class="lede">Bấm một câu để mở. Không thấy câu của bạn: hỏi GV, hoặc tự quyết và ghi lý do vào REPORT.</p></div></div>
+  <div class="body" style="min-height:0;overflow:auto"><div class="acc" id="faqAcc"></div></div>
+  <div class="foot"><span>Guide này không chấm điểm. README và RUBRIC.md là nguồn chính.</span><button class="next" data-go="read">Đọc thêm →</button></div>
+</section>
+
+<section class="board" id="read" data-sec="s3" data-group="Nộp" data-title="Hiểu thêm · Đọc thêm" style="--c:var(--s3);--ct:var(--s3t)">
+  <style>
+    #read .list{display:grid;grid-template-columns:repeat(3,1fr);gap:calc(var(--u)*.2) calc(var(--u)*1.2);align-content:start;overflow:auto;min-height:0}
+    #read .it{display:grid;grid-template-columns:auto 1fr;align-content:start;align-items:start;gap:0 calc(var(--u)*.8);padding:calc(var(--u)*.45) 0;border-bottom:1px solid var(--line)}
+    #read .it.dim{display:none}
+    #read .it i{font-style:normal;grid-row:span 2;width:calc(var(--u)*2.4);height:calc(var(--u)*2.4);border-radius:calc(var(--u)*.5);display:grid;place-items:center;background:var(--tc);font-size:calc(var(--u)*1.1)}
+    #read .it a{font:700 calc(var(--u)*1.02)/1.3 var(--f-display);color:var(--ink);text-decoration:none}
+    #read .it a:hover{color:var(--c);text-decoration:underline}
+    #read .it a small{font:600 calc(var(--u)*.8)/1 var(--f-mono);color:var(--ink3);margin-left:.5em}
+    #read .it span{font-size:calc(var(--u)*.9);color:var(--ink2);line-height:1.38}
+    #read .it.star a::before{content:"★ ";color:var(--s8)}
+  </style>
+  <div class="head"><div><div class="kick"><b>F</b>Hiểu thêm · không bắt buộc</div><h2>Nguồn của các con số trong lab</h2><p class="lede">Bắt đầu với các mục ★. Lọc theo chủ đề; bấm tên để mở bản gốc (cần mạng).</p></div></div>
+  <div class="body" style="grid-template-rows:auto 1fr">
+    <div class="chips" id="readTopics"></div>
+    <div class="list" id="readList"></div>
+  </div>
+  <div class="foot"><span>Slide N21 có nguồn cho từng con số của bài giảng.</span><button class="next" data-go="start">Về đầu ↺</button></div>
+</section>
+
+  </div></div>
+</section>
+</div>
+
+<div class="search" id="search" role="dialog" aria-label="Tìm">
+  <div class="box"><input id="q" type="search" placeholder="Tìm: mask, pass^k, OOM, GGUF, recorded, verify…" autocomplete="off">
+    <ul id="qres"></ul><div class="hint"><kbd>↑</kbd> <kbd>↓</kbd> chọn · <kbd>Enter</kbd> mở · <kbd>Esc</kbd> đóng</div></div>
+</div>

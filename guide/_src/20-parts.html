@@ -1,0 +1,353 @@
+
+<!-- ① MASK AUDIT -->
+<section class="board" id="mask" data-sec="s5" data-group="① Mask audit" data-title="Mask audit (15′)" style="--c:var(--s5);--ct:var(--s5t)">
+  <style>
+    #mask .three{display:flex;flex-direction:column;gap:calc(var(--u)*1)}
+    #mask .three .q{display:grid;grid-template-columns:auto 1fr;gap:calc(var(--u)*1);align-items:start}
+    #mask .three .q i{font-style:normal;display:grid;place-items:center;width:calc(var(--u)*3);height:calc(var(--u)*3);border-radius:calc(var(--u)*.7);background:var(--ct);color:var(--c);font:800 calc(var(--u)*1.4)/1 var(--f-display)}
+    #mask .three .q b{display:block;font:700 calc(var(--u)*1.5)/1.25 var(--f-display)}
+    #mask .three .q span{display:block;margin-top:.2em;font-size:calc(var(--u)*1.2);color:var(--ink2);line-height:1.42}
+    #mask .bars{display:flex;flex-direction:column;gap:calc(var(--u)*.55)}
+    #mask .bar{display:grid;grid-template-columns:1fr;gap:calc(var(--u)*.2)}
+    #mask .bar .tr{height:calc(var(--u)*1.3);border-radius:calc(var(--u)*.35);background:var(--tint2);position:relative;overflow:hidden}
+    #mask .bar .tr i{position:absolute;right:0;top:0;bottom:0;border-radius:calc(var(--u)*.35)}
+    #mask .bar span{font-size:calc(var(--u)*1.12);color:var(--ink2)}
+    #mask .bar span b{color:var(--ink)}
+  </style>
+  <div class="head"><div><div class="kick"><b>1</b>Bước ① · 15 phút</div><h2>In ra token nào mang loss, trước khi train</h2><p class="lede">Giống chấm bài: chỉ chấm phần học sinh viết, không chấm đề bài. Loss chỉ nên rơi vào phần model phải tự viết. Script tô xanh phần đó, xám là context.</p></div></div>
+  <div class="body" style="grid-template-rows:auto 1fr;gap:calc(var(--u)*1.4)">
+    <pre class="term">python steps/1_mask_audit.py              <span class="d"># một dòng tool-call; xanh = tính loss, xám = context</span>
+python steps/1_mask_audit.py --mode everything</pre>
+   <div class="c2" style="display:grid;gap:calc(var(--u)*1.8);min-height:0">
+    <div class="col">
+      <div class="card">
+        <span class="lbl">Một dòng tool-call thật · tokenizer Qwen3-0.6B</span>
+        <div class="bars">
+          <div class="bar"><div class="tr"><i style="width:3.1%;background:var(--ok)"></i></div><span><b>37</b> / 1,194 token (3.1%) · <code>decision</code> (lab dùng)</span></div>
+          <div class="bar"><div class="tr"><i style="width:8.9%;background:var(--s8)"></i></div><span><b>106</b> / 1,194 token (8.9%) · mọi lượt assistant</span></div>
+          <div class="bar"><div class="tr"><i style="width:100%;background:var(--bad)"></i></div><span><b>1,194</b> / 1,194 token · <code>everything</code> (lỗi kinh điển)</span></div>
+        </div>
+      </div>
+      <div class="callout"><b class="k">Nộp</b><code>submission/mask_audit.md</code> do script sinh ra. Viết thêm 3–5 câu nhận xét vào cuối file, rồi xoá dòng <code>&lt;!-- auto --&gt;</code>.</div>
+    </div>
+    <div class="col">
+      <span class="lbl">Ba điều cần thấy trong output</span>
+      <div class="three">
+        <div class="q"><i>1</i><div><b>Loss chỉ rơi vào quyết định cuối của dòng</b><span>Một <code>&lt;tool_call&gt;…&lt;/tool_call&gt;&lt;|im_end|&gt;</code>, khoảng 1–5% số token (3.1% ở row mẫu).</span></div></div>
+        <div class="q"><i>2</i><div><b>Tool result không bao giờ mang loss</b><span>Đó là lời của thế giới, không phải của model. Train lên nó là dạy model tự bịa observation.</span></div></div>
+        <div class="q"><i>3</i><div><b>Prompt lúc inference là prefix của text lúc train</b><span>Script <code>assert</code> điều này. Lệch prefix thì adapter học một thứ mà lúc chạy không bao giờ gặp.</span></div></div>
+      </div>
+    </div>
+   </div>
+  </div>
+  <div class="foot"><span>Mode <code>everything</code> chỉ để nhìn, không dùng để train.</span><button class="next" data-go="maskx">Hiểu thêm: xem từng token →</button></div>
+</section>
+
+<section class="board" id="maskx" data-sec="s5" data-group="① Mask audit" data-title="Hiểu thêm · Mask từng token" style="--c:var(--s5);--ct:var(--s5t)">
+  <style>
+    #maskx .ctl{display:flex;gap:calc(var(--u)*.5);flex-wrap:wrap;align-items:center}
+    #maskx .flow{flex:1;min-height:0;overflow:auto;border:1px solid var(--line);border-radius:calc(var(--u)*.7);padding:calc(var(--u)*.8) calc(var(--u)*.9);background:var(--board);display:flex;flex-wrap:wrap;gap:calc(var(--u)*.3);align-content:flex-start}
+    #maskx .tk{font:calc(var(--u)*.96)/1.3 var(--f-mono);padding:.1em .38em;border-radius:.3em;background:var(--tint2);color:var(--ink3);white-space:pre;cursor:pointer;transition:background .2s,color .2s}
+    #maskx .tk.sp{font-weight:700}
+    #maskx .tk.br{flex-basis:100%;height:0;padding:0;background:none}
+    #maskx .tk.col{white-space:normal;font-style:italic;background:var(--tint);border:1px dashed var(--line);font-family:var(--f-body)}
+    #maskx .tk.on{background:var(--ok);color:var(--board)}
+    #maskx .tk.on.trl{background:var(--bad);color:var(--board)}
+    #maskx .tk.trl:not(.on){box-shadow:inset 0 -2px 0 var(--bad)}
+    #maskx .tk.hl{outline:2px solid var(--ink);outline-offset:1px}
+    #maskx .cnt b{display:block;font:800 calc(var(--u)*3)/1 var(--f-display);color:var(--c)}
+    #maskx .cnt span{font-size:calc(var(--u)*1.05);color:var(--ink2)}
+    #maskx .leg{display:flex;flex-direction:column;gap:calc(var(--u)*.35);font-size:calc(var(--u)*1.0)}
+    #maskx .leg i{display:inline-block;width:1.1em;height:1.1em;border-radius:.25em;vertical-align:-.18em;margin-right:.5em}
+  </style>
+  <div class="head"><div><div class="kick"><b>A</b>Hiểu thêm · không bắt buộc</div><h2>Ba cách đặt mask trên cùng một dòng</h2><p class="lede">Dòng thật của task <code>A-0002</code> (đổi xe cho lô LX-0260), quyết định 3/4. Bấm một mode, rồi bấm một mảnh text để xem nó là gì.</p></div></div>
+  <div class="body c31">
+    <div class="col">
+      <div class="ctl" id="mxModes"></div>
+      <div class="flow" id="mxFlow" aria-live="polite"></div>
+    </div>
+    <div class="col">
+      <div class="cnt"><b id="mxN"></b><span id="mxPct"></span></div>
+      <div class="card tint" id="mxWhy" style="font-size:calc(var(--u)*1.08);line-height:1.45"></div>
+      <div class="card small" id="mxPiece" style="min-height:calc(var(--u)*5.5)"><span class="lbl">Mảnh đang chọn</span><span class="muted">Bấm một chip bên trái.</span></div>
+      <div class="leg">
+        <span><i style="background:var(--ok)"></i>được tính loss</span>
+        <span><i style="background:var(--tint2)"></i>context, chỉ để đọc</span>
+        <span><i style="background:var(--bad)"></i>tool result bị tính loss: sai</span>
+      </div>
+    </div>
+  </div>
+  <div class="foot"><span>Mỗi chip là một mảnh text cho dễ nhìn, không phải đúng một token; luật và schema được thu gọn. Số token đếm bằng tokenizer Qwen3-0.6B.</span><button class="next" data-go="train">Bước ② →</button></div>
+</section>
+
+<!-- ② DATA + TRAIN -->
+<section class="board" id="train" data-sec="s8" data-group="② Data + train" data-title="Data + train (45′)" style="--c:var(--s8);--ct:var(--s8t)">
+  <style>
+    #train .fun{display:flex;flex-direction:column;gap:calc(var(--u)*.5)}
+    #train .fun .r{display:grid;grid-template-columns:calc(var(--u)*13) 1fr;gap:calc(var(--u)*.8);align-items:center;font-size:calc(var(--u)*1.12)}
+    #train .fun .r .bx{height:calc(var(--u)*2.1);border-radius:calc(var(--u)*.4);background:var(--fc);display:flex;align-items:center;padding:0 .7em;color:var(--board);font:700 calc(var(--u)*1.15)/1 var(--f-display)}
+    #train .fun .r span{color:var(--ink2);text-align:right}
+    #train .split{display:grid;grid-template-columns:auto 1fr;gap:calc(var(--u)*.4) calc(var(--u)*.8);align-items:center;font-size:calc(var(--u)*1.08)}
+    #train .split .sb{display:flex;height:calc(var(--u)*1.7);border-radius:calc(var(--u)*.35);overflow:hidden;font:700 calc(var(--u)*.85)/1 var(--f-mono);color:var(--board)}
+    #train .split .sb i{font-style:normal;display:flex;align-items:center;justify-content:center}
+    #train .cfg{display:flex;flex-wrap:wrap;gap:calc(var(--u)*.4)}
+  </style>
+  <div class="head"><div><div class="kick"><b>2</b>Bước ② · 45 phút</div><h2>Từ trajectory N19 thành dòng SFT, rồi train một lần</h2><p class="lede">Bốn việc theo thứ tự: lọc theo verdict của checker → khử trùng → <b>mỗi quyết định một dòng</b> → tách theo <code>task_id</code>. Script <code>assert</code> rằng task dev không bao giờ vào train.</p></div></div>
+  <div class="body" style="grid-template-rows:auto 1fr;gap:calc(var(--u)*1.3)">
+    <pre class="term">python steps/2_train.py --smoke           <span class="d"># 32 dòng, 1–2 phút: kiểm tra pipeline trước</span>
+python steps/2_train.py                   <span class="d"># contract A, LoRA r=16 α=32 all-linear, lr 2e-4, 1 epoch</span></pre>
+   <div class="c12" style="display:grid;gap:calc(var(--u)*1.8);min-height:0">
+    <div class="col">
+      <span class="lbl">Phễu dữ liệu (đếm từ <code>data/</code>)</span>
+      <div class="fun">
+        <div class="r"><span>pool N19</span><div class="bx" style="--fc:var(--s0);width:100%">1,058 trajectory</div></div>
+        <div class="r"><span>checker PASS</span><div class="bx" style="--fc:var(--ok);width:73.9%">782</div></div>
+        <div class="r"><span>sau dedupe</span><div class="bx" style="--fc:var(--ok);width:68.7%">727</div></div>
+        <div class="r"><span>mỗi quyết định 1 dòng</span><div style="font:700 calc(var(--u)*1.2)/1.3 var(--f-display)">1,040 dòng tool-call + 367 dòng SQL</div></div>
+      </div>
+      <span class="lbl" style="margin-top:calc(var(--u)*.5)">Tách theo task, không theo dòng</span>
+      <div class="split">
+        <span>tool · 420 task</span><div class="sb"><i style="flex:360;background:var(--s0)">train 360</i><i style="flex:60;background:var(--s4)">dev 60</i></div>
+        <span>sql · 420 task</span><div class="sb"><i style="flex:360;background:var(--s0)">train 360</i><i style="flex:60;background:var(--s4)">dev 60</i></div>
+      </div>
+      <p class="small muted" style="margin:0">dev = task IDs của N20 · pool N19 chỉ chứa task của train.</p>
+    </div>
+    <div class="col">
+      <div class="cfg"><span class="pill">r = 16</span><span class="pill">α = 32</span><span class="pill">all-linear</span><span class="pill">lr 2e-4</span><span class="pill">1 epoch</span><span class="pill">batch hiệu dụng 8</span><span class="pill">10,092,544 tham số train = 1.67%</span></div>
+      <div class="callout warn"><b class="k">Đừng chọn adapter theo loss</b>Một cấu hình cố định. Loss giảm không có nghĩa là model làm đúng task. Bước ③ mới trả lời câu đó.</div>
+      <div class="callout"><b class="k">Hết giờ hoặc không có GPU?</b>Dùng adapter tham chiếu của GV và ghi nhãn <code>recorded</code> ở bước ③. Nói rõ trong REPORT thì không bị trừ.</div>
+    </div>
+   </div>
+  </div>
+  <div class="foot"><span>Kết quả: <code>adapters/n21-lora</code> (smoke: <code>adapters/n21-lora-smoke</code>).</span><button class="next" data-go="rows">Hiểu thêm →</button></div>
+</section>
+
+<section class="board" id="rows" data-sec="s8" data-group="② Data + train" data-title="Hiểu thêm · Mỗi quyết định một dòng" style="--c:var(--s8);--ct:var(--s8t)">
+  <style>
+    #rows .ctl{display:flex;flex-wrap:wrap;gap:calc(var(--u)*.5);align-items:center}
+    #rows .traj{display:flex;flex-direction:column;gap:calc(var(--u)*.4)}
+    #rows .ln{display:flex;gap:calc(var(--u)*.35);align-items:center;font-size:calc(var(--u)*1.1)}
+    #rows .ln>b{font:600 calc(var(--u)*.95)/1 var(--f-mono);color:var(--ink3);width:calc(var(--u)*5.6);flex:none}
+    #rows .bk{border-radius:calc(var(--u)*.4);padding:.38em .65em;background:var(--tint2);color:var(--ink2);font:calc(var(--u)*1.02)/1.1 var(--f-mono);white-space:nowrap;cursor:pointer;border:2px solid transparent}
+    #rows .bk.ctx{font-family:var(--f-body)}
+    #rows .bk.tool{background:var(--badt);color:var(--bad)}
+    #rows .bk.sup{background:var(--ok);color:var(--board);font-weight:700}
+    #rows .bk.bad{border-color:var(--bad)}
+    #rows .bk.good{border-color:var(--ok)}
+    #rows .bk.sel{outline:2px solid var(--ink);outline-offset:1px}
+    #rows .pref{display:grid;grid-template-columns:1fr 1fr;gap:calc(var(--u)*.8)}
+    #rows .pref .term{font-size:calc(var(--u)*1.12);min-height:calc(var(--u)*8.6)}
+    #rows .pref .lbl{margin-bottom:.4em}
+    #rows .verdict{font:700 calc(var(--u)*1.3)/1.3 var(--f-display)}
+  </style>
+  <div class="head"><div><div class="kick"><b>D</b>Hiểu thêm · không bắt buộc</div><h2>Vì sao không train cả trajectory trong một dòng</h2><p class="lede">Template Qwen3 viết lượt assistant <b>cuối</b> kèm một khối <code>&lt;think&gt;&lt;/think&gt;</code> rỗng, các lượt trước thì không. Lúc inference, mọi quyết định đều là lượt cuối. Chọn cách cắt dòng, rồi bấm từng quyết định.</p></div></div>
+  <div class="body" style="grid-template-rows:auto auto auto auto;gap:calc(var(--u)*.85);align-content:start">
+    <div class="ctl"><span class="small muted">Cách cắt:</span><span id="rwMode" class="chips"></span><span class="verdict" id="rwScore" style="margin-left:auto"></span></div>
+    <div class="traj" id="rwTraj"></div>
+    <div class="pref">
+      <div><span class="lbl">Lúc inference, model thấy ngay trước nó</span><pre class="term nocopy" id="rwInf"></pre></div>
+      <div><span class="lbl">Lúc train, ngay trước nó là</span><pre class="term nocopy" id="rwTrn"></pre></div>
+    </div>
+    <div class="callout warn"><b class="k">Hệ quả</b>Model học viết tool call ngay sau <code>assistant↵</code>, nhưng lúc chạy nó luôn đứng sau khối think rỗng. Không có lỗi nào báo ra. Vì vậy <code>labkit/data.py</code> cắt mỗi quyết định thành một dòng: 727 trajectory → 1,040 dòng tool-call + 367 dòng SQL.</div>
+  </div>
+  <div class="foot"><span id="rwNote">Đo trên Qwen3-0.6B bằng <code>data.position_check</code>: trajectory 4 quyết định render một lần → 3 trong 4 lượt lệch prefix.</span><button class="next" data-go="lora">Tiếp →</button></div>
+</section>
+
+<section class="board" id="lora" data-sec="s8" data-group="② Data + train" data-title="Hiểu thêm · LoRA train bao nhiêu tham số" style="--c:var(--s8);--ct:var(--s8t)">
+  <style>
+    #lora .mods{display:grid;grid-template-columns:repeat(7,1fr);gap:calc(var(--u)*.4)}
+    #lora .mod{border:1px solid var(--line);border-radius:calc(var(--u)*.55);padding:calc(var(--u)*.6) calc(var(--u)*.4);text-align:center;cursor:pointer;background:var(--board);transition:background .15s,border-color .15s;font-size:calc(var(--u)*1.05)}
+    #lora .mod b{display:block;font:700 calc(var(--u)*1.3)/1.2 var(--f-mono)}
+    #lora .mod span{display:block;color:var(--ink3);font-size:.88em}
+    #lora .mod em{display:block;font:700 calc(var(--u)*1.1)/1.3 var(--f-mono);font-style:normal;color:var(--c);margin-top:.2em}
+    #lora .mod.on{background:var(--ct);border-color:var(--c)}
+    #lora .mod:not(.on) em{color:var(--ink3);text-decoration:line-through}
+    #lora .ctl{display:flex;flex-wrap:wrap;gap:calc(var(--u)*.5);align-items:center}
+    #lora .wfig{width:100%;height:100%;min-height:0}
+    #lora .sum{display:flex;flex-direction:column;gap:calc(var(--u)*.5)}
+    #lora .sum .big{font-size:calc(var(--u)*3)}
+    #lora .ar{font:calc(var(--u)*1.05)/1.55 var(--f-mono);color:var(--ink2)}
+  </style>
+  <div class="head"><div><div class="kick"><b>B</b>Hiểu thêm · không bắt buộc</div><h2>Đóng băng W, chỉ train hai ma trận mỏng B và A</h2><p class="lede">Như dán giấy nhớ lên sách đã in: sách (W) giữ nguyên, bạn chỉ viết vài ghi chú (B·A). Mỗi layer thêm r·(d<sub>in</sub> + d<sub>out</sub>) tham số. Chọn r và các layer được gắn LoRA.</p></div></div>
+  <div class="body" style="grid-template-rows:auto auto 1fr;gap:calc(var(--u)*1)">
+    <div class="ctl"><span class="small muted">rank r:</span><span id="lrR" class="chips"></span><span class="small muted" style="margin-left:calc(var(--u)*1)">gắn vào:</span><span id="lrPre" class="chips"></span></div>
+    <div class="mods" id="lrMods"></div>
+    <div class="c12" style="display:grid;gap:calc(var(--u)*1.6);min-height:0">
+      <svg class="wfig" id="lrFig" viewBox="0 0 420 210" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Ma trận W đóng băng và hai ma trận B, A của LoRA"></svg>
+      <div class="sum">
+        <span class="lbl" style="margin:0">Tham số train · Qwen3-0.6B, 28 layer</span>
+        <div class="big" id="lrTot"></div>
+        <div class="ar" id="lrAr"></div>
+        <div class="callout" id="lrNote" style="font-size:calc(var(--u)*1.05)"></div>
+      </div>
+    </div>
+  </div>
+  <div class="foot"><span>Shape từ <code>config.json</code>: hidden 1,024 · q ra 2,048 · k/v ra 1,024 · o vào 2,048 · MLP 3,072 · 28 layer. Lab dùng r=16, all-linear.</span><button class="next" data-go="compare">Bước ③ →</button></div>
+</section>
+
+<!-- ③ SO SÁNH -->
+<section class="board" id="compare" data-sec="s4" data-group="③ So sánh" data-title="So sánh (25′)" style="--c:var(--s4);--ct:var(--s4t)">
+  <style>
+    #compare .plan{width:100%;border-collapse:separate;border-spacing:0 calc(var(--u)*.3);font-size:calc(var(--u)*1.12)}
+    #compare .plan td,#compare .plan code{white-space:nowrap}
+    #compare .plan th{padding:calc(var(--u)*.45) calc(var(--u)*.7);text-align:left}
+    #compare .plan code{white-space:nowrap}
+    #compare .plan th{font:700 calc(var(--u)*.85)/1 var(--f-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--ink3)}
+    #compare .plan td{background:var(--tint)}
+    #compare .plan td:first-child{border-radius:calc(var(--u)*.4) 0 0 calc(var(--u)*.4)}
+    #compare .plan td:last-child{border-radius:0 calc(var(--u)*.4) calc(var(--u)*.4) 0;color:var(--ink2)}
+    #compare .plan tr.ad td{background:var(--ct)}
+    #compare .plan tr.sep td{background:transparent;padding:calc(var(--u)*.15)}
+    #compare .defs{display:grid;grid-template-columns:auto 1fr;gap:calc(var(--u)*.6) calc(var(--u)*1);font-size:calc(var(--u)*1.15);line-height:1.4;align-items:baseline}
+    #compare .defs b{font-family:var(--f-display);white-space:nowrap}
+  </style>
+  <div class="head"><div><div class="kick"><b>3</b>Bước ③ · 25 phút</div><h2>Base dùng prompt tốt nhất vs adapted, trên cùng dev task IDs</h2><p class="lede">Một trận công bằng: cùng model 0.6B, cùng task, cùng k. Base được thử mọi prompt và giữ cái tốt nhất. Adapted chạy prompt zero: ví dụ đã nằm trong weights, luật và schema vẫn ở trong prompt vì đó là contract.</p></div></div>
+  <div class="body" style="grid-template-rows:auto 1fr;gap:calc(var(--u)*1.3)">
+    <pre class="term">python steps/3_compare.py --adapter adapters/n21-lora              <span class="d"># thêm --limit 20 nếu máy chậm</span>
+python steps/3_compare.py --adapter &lt;adapter của GV&gt; --label recorded</pre>
+   <div class="c12" style="display:grid;gap:calc(var(--u)*1.8);min-height:0">
+    <div class="col">
+      <table class="plan">
+        <tr><th>contract</th><th>run</th><th>prompt</th><th>để làm gì</th></tr>
+        <tr><td>A · tool</td><td>base</td><td><code>zero</code></td><td rowspan="1">ứng viên baseline</td></tr>
+        <tr><td>A · tool</td><td>base</td><td><code>few</code> (4 ví dụ)</td><td>ứng viên baseline</td></tr>
+        <tr><td>A · tool</td><td>base</td><td><code>many</code> (12 ví dụ)</td><td>tuỳ chọn: thêm <code>--many</code></td></tr>
+        <tr class="ad"><td>A · tool</td><td><b>adapted</b></td><td><code>zero</code></td><td><b>so với base tốt nhất</b></td></tr>
+        <tr class="sep"><td colspan="4"></td></tr>
+        <tr><td>B · sql</td><td>base</td><td><code>few</code></td><td>regression check</td></tr>
+        <tr class="ad"><td>B · sql</td><td><b>adapted</b></td><td><code>few</code></td><td>cùng prompt, chỉ khác adapter</td></tr>
+      </table>
+    </div>
+    <div class="col">
+      <span class="lbl">Bốn con số trong bảng của bạn</span>
+      <div class="defs">
+        <b>pass^k</b><span>Mỗi task chạy k = 3 lượt. Tỉ lệ task mà <b>cả k lượt</b> đều PASS (τ-bench). Đo độ tin cậy, không phải may mắn. <a href="#passk" data-go="passk">Vì sao →</a></span>
+        <b>token / task giải được</b><span>Mọi token đã tiêu (prompt + output, <b>tính cả lượt hỏng</b>) chia số lượt PASS. <a href="#tokens" data-go="tokens">Ví dụ →</a></span>
+        <b>regression</b><span>Contract B trước và sau adapter. Adapter có làm hỏng thứ không được train không?</span>
+        <b>live / recorded</b><span>Run do nhóm chạy hay adapter tham chiếu của GV. Mỗi run phải có nhãn.</span>
+      </div>
+      <div class="callout"><b class="k">Kết quả</b><code>results/*.json</code> · <code>results/compare.json</code> · <code>results/summary.md</code>. Script <code>assert</code> base và adapted được chấm trên cùng task IDs: đừng đổi <code>--limit</code> giữa các run.</div>
+    </div>
+   </div>
+  </div>
+  <div class="foot"><span>Tool contract được chấm end to end: tool call chạy thật trên bản sao database, checker đọc state cuối.</span><button class="next" data-go="passk">Hiểu thêm →</button></div>
+</section>
+
+<section class="board" id="passk" data-sec="s4" data-group="③ So sánh" data-title="Hiểu thêm · pass@k vs pass^k" style="--c:var(--s4);--ct:var(--s4t)">
+  <style>
+    #passk .ctl{display:flex;flex-direction:column;gap:calc(var(--u)*.8)}
+    #passk .range{grid-template-columns:calc(var(--u)*13) 1fr calc(var(--u)*4.5)}
+    #passk .two{display:grid;grid-template-columns:1fr 1fr;gap:calc(var(--u)*.8)}
+    #passk .two div{border-radius:calc(var(--u)*.7);padding:calc(var(--u)*.8) calc(var(--u)*1);background:var(--bt)}
+    #passk .two b{display:block;font:800 calc(var(--u)*2.6)/1 var(--f-display);color:var(--bc)}
+    #passk .two span{display:block;margin-top:.35em;font-size:calc(var(--u)*1.0);color:var(--ink2);line-height:1.35}
+    #passk .chart{width:100%;height:100%;min-height:0}
+    #passk .grid{display:grid;gap:2px}
+    #passk .grid i{display:block;height:calc(var(--u)*1.1);border-radius:2px;background:var(--tint2)}
+    #passk .grid i.p{background:var(--ok)}
+  </style>
+  <div class="head"><div><div class="kick"><b>C</b>Hiểu thêm · không bắt buộc</div><h2>“Có lúc đúng” khác “lúc nào cũng đúng”</h2><p class="lede">pass@k: ít nhất một trong k lượt PASS. pass^k: <b>cả k lượt</b> đều PASS. Một trợ lý vận hành cần cái thứ hai. Kéo p (xác suất PASS mỗi lượt) và k.</p></div></div>
+  <div class="body c12">
+    <div class="col">
+      <div class="ctl">
+        <label class="range"><span>p mỗi lượt</span><input type="range" id="pkP" min="0.05" max="0.99" step="0.01" value="0.8"><output id="pkPo"></output></label>
+        <label class="range"><span>k lượt mỗi task</span><input type="range" id="pkK" min="1" max="8" step="1" value="3"><output id="pkKo"></output></label>
+      </div>
+      <div class="two">
+        <div style="--bc:var(--s1);--bt:var(--s1t)"><b id="pkAt"></b><span>pass@k = 1 − (1 − p)^k<br>tăng khi k tăng</span></div>
+        <div style="--bc:var(--s4);--bt:var(--s4t)"><b id="pkHat"></b><span>pass^k = p^k<br>giảm khi k tăng</span></div>
+      </div>
+      <div class="callout" id="pkRead"></div>
+      <p class="toy" style="margin:0">Toy: cùng p cho mọi task và các lượt độc lập. Lab tính pass^k bằng cách đếm thật trên từng task, k = 3.</p>
+    </div>
+    <div class="col">
+      <svg class="chart" id="pkChart" viewBox="0 0 460 250" preserveAspectRatio="xMidYMid meet" role="img" aria-label="pass@k và pass^k theo k"></svg>
+      <div class="card" style="padding:calc(var(--u)*.7) calc(var(--u)*.9)">
+        <span class="lbl" id="pkSimL"></span>
+        <div class="grid" id="pkSim"></div>
+      </div>
+    </div>
+  </div>
+  <div class="foot"><span>Định nghĩa pass^k: τ-bench (arXiv 2406.12045). Ví dụ: p = 0.8, k = 8 → pass^8 = 0.17.</span><button class="next" data-go="tokens">Tiếp →</button></div>
+</section>
+
+<section class="board" id="tokens" data-sec="s4" data-group="③ So sánh" data-title="Hiểu thêm · Token prompt mỗi call" style="--c:var(--s4);--ct:var(--s4t)">
+  <style>
+    #tokens .ctl{display:flex;flex-direction:column;gap:calc(var(--u)*.8)}
+    #tokens .range{grid-template-columns:calc(var(--u)*11) 1fr calc(var(--u)*7)}
+    #tokens .bars{display:flex;flex-direction:column;gap:calc(var(--u)*.7)}
+    #tokens .bar{display:grid;grid-template-columns:calc(var(--u)*12.5) 1fr calc(var(--u)*5.5);gap:calc(var(--u)*.7);align-items:center;font-size:calc(var(--u)*1.2)}
+    #tokens .bar .tr{display:flex;height:calc(var(--u)*2.8);border-radius:calc(var(--u)*.4);overflow:hidden;background:var(--tint)}
+    #tokens .bar .tr i{display:block;height:100%;transition:width .3s}
+    #tokens .bar b{font:700 calc(var(--u)*1.35)/1 var(--f-mono);text-align:right}
+    #tokens .stat b{font-size:calc(var(--u)*2.6)}
+    #tokens .stat span{font-size:calc(var(--u)*1.05)}
+    #tokens .task{font-size:calc(var(--u)*1.12);line-height:1.5}
+    #tokens .leg{display:flex;gap:calc(var(--u)*1.4);font-size:calc(var(--u)*.95);color:var(--ink2);flex-wrap:wrap}
+    #tokens .leg i{display:inline-block;width:1em;height:1em;border-radius:.2em;vertical-align:-.12em;margin-right:.4em}
+    #tokens .stats{gap:calc(var(--u)*2.6)}
+  </style>
+  <div class="head"><div><div class="kick"><b>E</b>Hiểu thêm · không bắt buộc</div><h2>Ví dụ few-shot được trả tiền ở mọi call</h2><p class="lede">Base cần ví dụ trong prompt; adapted mang ví dụ trong weights. Luật và schema thì cả hai đều gửi, vì đó là contract. Chọn contract và số call mỗi ngày.</p></div></div>
+  <div class="body c12">
+    <div class="col">
+      <div class="chips" id="tkC"></div>
+      <div class="bars" id="tkBars"></div>
+      <div class="leg"><span><i style="background:var(--s4)"></i>luật + schema (contract, luôn gửi)</span><span><i style="background:var(--s3)"></i>ví dụ few-shot (adapter thay thế phần này)</span></div>
+      <p class="small muted" style="margin:0" id="tkSrc"></p>
+      <div class="card tint task" id="tkTask"></div>
+    </div>
+    <div class="col">
+      <div class="ctl"><label class="range"><span>Số call mỗi ngày</span><input type="range" id="tkN" min="0" max="100" step="1" value="50"><output id="tkNo"></output></label></div>
+      <div class="stats">
+        <div class="stat"><b id="tkPer"></b><span>token prompt bớt mỗi call</span></div>
+        <div class="stat"><b id="tkDay"></b><span>token bớt mỗi ngày</span></div>
+        <div class="stat"><b id="tkMon"></b><span>mỗi 30 ngày</span></div>
+      </div>
+      <div class="callout warn"><b class="k">Chỉ thắng nếu adapted cũng làm đúng</b>Token bớt được vô nghĩa nếu pass^k thấp hơn. Vì vậy lab báo <b>token / task giải được</b>: lượt hỏng vẫn tính token, nên model hay hỏng sẽ tốn hơn.</div>
+      <p class="toy" style="margin:0">Số call mỗi ngày là giả định để minh hoạ. Token prompt mỗi call là số đo của lab.</p>
+    </div>
+  </div>
+  <div class="foot"><span>Many-shot (<code>--many</code>, 12 ví dụ) còn dài hơn: chi phí tăng tuyến tính theo số ví dụ (arXiv 2404.11018).</span><button class="next" data-go="export">Bước ④ →</button></div>
+</section>
+
+<!-- ④ EXPORT -->
+<section class="board" id="export" data-sec="s0" data-group="④ Export" data-title="Export GGUF (20′)" style="--c:var(--s0);--ct:var(--s0t)">
+  <style>
+    #export .flow{display:grid;grid-template-columns:repeat(5,1fr);gap:calc(var(--u)*1.1)}
+    #export .stg{position:relative;border:1px solid var(--line);border-radius:calc(var(--u)*.7);padding:calc(var(--u)*.7) calc(var(--u)*.8);cursor:pointer;background:var(--board);transition:background .15s,border-color .15s}
+    #export .stg b{display:block;font:700 calc(var(--u)*1.2)/1.2 var(--f-display)}
+    #export .stg span{display:block;margin-top:.25em;font:calc(var(--u)*.88)/1.35 var(--f-mono);color:var(--ink3)}
+    #export .stg.on{background:var(--ct);border-color:var(--c)}
+    #export .stg:not(:last-child)::after{content:"→";position:absolute;right:calc(var(--u)*-1.0);top:50%;transform:translateY(-50%);color:var(--ink3);font-weight:700;font-size:calc(var(--u)*1.1)}
+    #export .det{font-size:calc(var(--u)*1.25);line-height:1.5;min-height:calc(var(--u)*13)}
+    #export .det h4{margin:0 0 .3em;font:700 calc(var(--u)*1.45)/1.2 var(--f-display)}
+    #export .det p{margin:.2em 0}
+    #export .sz{display:flex;flex-direction:column;gap:calc(var(--u)*.45)}
+    #export .sz .r{display:grid;grid-template-columns:calc(var(--u)*6.5) 1fr calc(var(--u)*5.5);gap:calc(var(--u)*.6);align-items:center;font-size:calc(var(--u)*1.0)}
+    #export .sz .r i{display:block;height:calc(var(--u)*1.4);border-radius:calc(var(--u)*.3);background:var(--c)}
+    #export .sz .r b{font-family:var(--f-mono);text-align:right}
+  </style>
+  <div class="head"><div><div class="kick"><b>4</b>Bước ④ · 20 phút</div><h2>File đã export là một model mới, cho tới khi dev slice nói khác</h2><p class="lede">Gộp adapter vào weights, đổi sang GGUF, nén, phục vụ bằng llama-server, rồi chạy lại dev và so với điểm trước export. Bấm từng chặng.</p></div></div>
+  <div class="body" style="grid-template-rows:auto 1fr;gap:calc(var(--u)*1.3)">
+    <div class="flow" id="exFlow"></div>
+    <div class="c2" style="display:grid;gap:calc(var(--u)*1.8);min-height:0">
+      <div class="col">
+        <div class="card tint det" id="exDet"></div>
+        <pre class="term">python steps/4_export.py --adapter adapters/n21-lora --limit 30</pre>
+      </div>
+      <div class="col">
+        <div class="card">
+          <span class="lbl">Kích thước file, ước tính cho 0.6B</span>
+          <div class="sz">
+            <div class="r"><span>f16</span><i style="width:100%"></i><b>≈ 1.2 GB</b></div>
+            <div class="r"><span>Q8_0</span><i style="width:53%"></i><b>≈ 0.64 GB</b></div>
+            <div class="r"><span>Q4_K_M</span><i style="width:31%"></i><b>≈ 0.37 GB</b></div>
+          </div>
+          <p class="toy" style="margin:.5em 0 0">Ước tính = 0.6B tham số × bits/weight ÷ 8; bits/weight lấy từ ví dụ 8B trong README quantize của llama.cpp. File thật của bạn ghi trong <code>results/export.json</code>.</p>
+        </div>
+        <div class="callout warn"><b class="k">Thử thêm</b>Chạy lại với <code>--no-template-kwargs</code> (không gửi <code>enable_thinking=false</code>). Điểm thay đổi thế nào?</div>
+      </div>
+    </div>
+  </div>
+  <div class="foot"><span>Cần <code>results/adapted-tool-zero.json</code> từ bước ③ làm điểm trước export. llama.cpp pin build <code>b12977</code>: macOS <code>brew install llama.cpp</code>; Linux/Colab script tự tải.</span><button class="next" data-go="free">Đường tự do →</button></div>
+</section>

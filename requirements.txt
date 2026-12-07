@@ -1,0 +1,13 @@
+# Pinned 2026-12-06 (the versions this lab was built and tested with)
+torch>=2.6
+transformers==5.26.0
+peft==0.22.0
+accelerate==1.16.0
+safetensors
+sentencepiece
+jinja2            # apply_chat_template needs it; transformers does not pull it in
+numpy
+pytest
+# step 4 (GGUF): llama.cpp build b12977 — macOS `brew install llama.cpp`; Linux/Colab: downloaded by the script.
+# The converter's own deps (gguf-py ships in the fetched llama.cpp folder):
+gguf

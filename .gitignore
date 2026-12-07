@@ -1,0 +1,12 @@
+__pycache__/
+.pytest_cache/
+adapters/*
+!adapters/.gitkeep
+out/
+.llama.cpp/
+.llama-bin/
+!results/.gitkeep
+.venv*/
+.DS_Store
+data/custom/
+examples/free/orders.jsonl

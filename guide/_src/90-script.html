@@ -1,0 +1,333 @@
+
+  </div></div>
+</section>
+</div>
+
+<div class="search" id="search" role="dialog" aria-label="Tìm">
+  <div class="box"><input id="q" type="search" placeholder="Tìm: verifier, exploit, dedupe, Ollama, README…" autocomplete="off">
+    <ul id="qres"></ul><div class="hint"><kbd>↑</kbd> <kbd>↓</kbd> chọn · <kbd>Enter</kbd> mở · <kbd>Esc</kbd> đóng</div></div>
+</div>
+
+<script>
+(function(){
+"use strict";
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+const NS="http://www.w3.org/2000/svg";
+const store={get(k,d){try{const v=localStorage.getItem("n21g:"+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem("n21g:"+k,JSON.stringify(v))}catch(e){}}};
+function el(tag,attrs,parent,text){const e=document.createElementNS(NS,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);if(text!=null)e.textContent=text;if(parent)parent.appendChild(e);return e}
+function h(html){const t=document.createElement("template");t.innerHTML=html.trim();return t.content.firstElementChild}
+function rng(seed){let s=seed>>>0;return()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296}}
+const fmt=(x,d=2)=>Number.isFinite(x)?x.toFixed(d):"–";
+
+/* ================= shell ================= */
+const boards=$$(".board"), toc=$("#toc"); let cur=0;
+const seen=new Set(store.get("seen",[]));
+let lastGroup="";
+boards.forEach((b,i)=>{
+  if(b.dataset.group!==lastGroup){lastGroup=b.dataset.group;toc.appendChild(h(`<h6>${lastGroup}</h6>`))}
+  const a=h(`<a href="#${b.id}"><i style="background:var(--${b.dataset.sec});color:var(--${b.dataset.sec})"></i><span>${b.dataset.title}</span></a>`);
+  a.addEventListener("click",e=>{e.preventDefault();show(i);$("#rail").classList.remove("open")});
+  toc.appendChild(a);b._a=a;
+});
+function show(i,push=true){
+  i=Math.max(0,Math.min(boards.length-1,i));
+  if(document.activeElement&&boards[cur].contains(document.activeElement))document.activeElement.blur();
+  boards[cur].classList.remove("on");boards[cur]._a.classList.remove("on");
+  cur=i;const b=boards[i];b.classList.add("on");b._a.classList.add("on");b._a.scrollIntoView({block:"nearest"});
+  seen.add(b.id);store.set("seen",[...seen]);boards.forEach(x=>x._a.classList.toggle("seen",seen.has(x.id)&&x!==b));
+  $("#crumb").textContent=b.dataset.group+" · "+b.dataset.title;
+  $("#count").textContent=(i+1)+" / "+boards.length;
+  const bar=$("#progbar");bar.style.width=((i+1)/boards.length*100)+"%";bar.style.setProperty("--cur",`var(--${b.dataset.sec})`);bar.style.background=`var(--${b.dataset.sec})`;
+  if(push)history.replaceState(null,"","#"+b.id);
+  document.title="N21 Lab Copilot · "+b.dataset.title;
+  if(b._onShow)b._onShow();
+}
+function go(id){const i=boards.findIndex(b=>b.id===id);if(i>=0)show(i)}
+document.addEventListener("click",e=>{const g=e.target.closest("[data-go]");if(g){e.preventDefault();go(g.dataset.go)}});
+$("#prev").onclick=()=>show(cur-1);$("#next").onclick=()=>show(cur+1);
+$("#menu").onclick=()=>$("#rail").classList.toggle("open");
+const typing=t=>t&&(t.tagName==="INPUT"&&t.type!=="range"&&t.type!=="checkbox"||t.tagName==="TEXTAREA");
+document.addEventListener("keydown",e=>{
+  if($("#search").classList.contains("on"))return;
+  if(typing(e.target))return;
+  if(e.metaKey||e.ctrlKey||e.altKey)return;
+  if(e.target.type==="range"&&(e.key==="ArrowLeft"||e.key==="ArrowRight"))return;
+  if(e.key==="ArrowRight"||e.key==="PageDown"){e.preventDefault();show(cur+1)}
+  else if(e.key==="ArrowLeft"||e.key==="PageUp"){e.preventDefault();show(cur-1)}
+  else if(e.key==="Home"){show(0)}else if(e.key==="End"){show(boards.length-1)}
+  else if(e.key==="/"){e.preventDefault();openSearch()}
+  else if(e.key==="d"||e.key==="D"){toggleTheme()}
+});
+/* theme */
+function applyTheme(t){if(t)document.documentElement.dataset.theme=t;else delete document.documentElement.dataset.theme;
+  const dark=t?t==="dark":matchMedia("(prefers-color-scheme: dark)").matches;$("#theme").textContent=dark?"☀ Sáng":"☾ Tối"}
+function toggleTheme(){const dark=document.documentElement.dataset.theme?document.documentElement.dataset.theme==="dark":matchMedia("(prefers-color-scheme: dark)").matches;
+  const t=dark?"light":"dark";store.set("theme",t);applyTheme(t)}
+applyTheme(store.get("theme",null));$("#theme").onclick=toggleTheme;
+/* copy buttons on terminals */
+$$("pre.term,pre.code").forEach(p=>{if(p.closest("#rcBody")||p.classList.contains("nocopy"))return;
+  if(p.classList.contains("code"))p.style.position="relative";
+  const b=h(`<button class="copy" type="button">copy</button>`);
+  b.onclick=()=>{const txt=p.innerText.replace(/^copy\n?/,"").split("\n").filter(l=>!/^\s*(FAIL|INFO|ĐỦ|CHƯA|#\s*hoặc)/.test(l)).map(l=>l.replace(/^\$ /,"")).join("\n").trim();
+    (navigator.clipboard?navigator.clipboard.writeText(txt):Promise.reject()).then(()=>{b.textContent="đã copy";b.classList.add("done");setTimeout(()=>{b.textContent="copy";b.classList.remove("done")},1400)}).catch(()=>{b.textContent="chọn tay"})};
+  p.prepend(b)});
+
+function acc(id,items,open=[]){$("#"+id).innerHTML=items.map(([q,a],i)=>`<details${open.includes(i)?" open":""}><summary>${q}</summary><div>${a}</div></details>`).join("")}
+const nf=x=>Math.round(x).toLocaleString("en-US");
+const esc=s=>s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+
+/* ================= A · mask chips ================= */
+(function(){
+/* Row A-0002, decision 3/4 (the default of steps/1_mask_audit.py), rendered the way the Qwen3 template does it.
+   kinds: tpl = template text · sys/user = prompt · prev = an earlier assistant turn · tool = tool result
+          gen = generation prompt (empty think block) · dec = the decision */
+const G1='{"id": "LX-0260", "customer_id": "C-002", "origin_hub": "CT1", "dest_city": "Cần Thơ", "status": "in_transit", "cold_chain": 0, "weight_kg": 1800, "promised_date": "2027-03-13", "vehicle_id": "XL-90"}';
+const G2='[{"vehicle_id": "XL-89", "type": "truck", "capacity_kg": 3000}, {"vehicle_id": "XL-87", "type": "truck", "capacity_kg": 5000}]';
+const call=(n,a)=>`<tool_call>\n{"name": "${n}", "arguments": ${a}}\n</tool_call><|im_end|>`;
+const SEG=[
+ ["tpl","<|im_start|>system\n"],
+ ["sys","Bạn là Trợ lý Vận hành của LogiX-VN (công ty hư cấu). Bạn làm việc bằng cách gọi tool.\n"],
+ ["col","5 luật vận hành LogiX-VN"],["col","# Tools · 6 tool schema (JSON) + cách gọi tool"],
+ ["tpl","<|im_end|>\n<|im_start|>user\n"],
+ ["user","Lo lx-0260 bi tre, doi sang xe khac phu hop giup toi."],
+ ["tpl","<|im_end|>\n<|im_start|>assistant\n"],
+ ["prev",call("get_shipment",'{"shipment_id": "LX-0260"}')],
+ ["tpl","\n<|im_start|>user\n"],
+ ["tool","<tool_response>\n"+G1+"\n</tool_response>"],
+ ["tpl","<|im_end|>\n<|im_start|>assistant\n"],
+ ["prev",call("find_vehicles",'{"hub": "CT1", "vehicle_type": "truck", "min_capacity_kg": 1800}')],
+ ["tpl","\n<|im_start|>user\n"],
+ ["tool","<tool_response>\n"+G2+"\n</tool_response>"],
+ ["tpl","<|im_end|>\n<|im_start|>assistant\n"],
+ ["gen","<think>\n\n</think>\n\n"],
+ ["dec",call("assign_vehicle",'{"shipment_id": "LX-0260", "vehicle_id": "XL-89"}')]];
+const WHAT={tpl:"Khung của chat template (role, token đặc biệt).",sys:"System prompt: vai trò của trợ lý.",col:"Phần thu gọn của system prompt. Chiếm phần lớn trong 1,194 token.",
+  user:"Câu của người dùng (không dấu, như người thật hay gõ).",prev:"Một lượt assistant TRƯỚC: tool call đã làm ở bước trước. Nó có dòng training riêng.",
+  tool:"Tool result: lời của thế giới (database trả về), không phải lời của model.",gen:"Generation prompt: khối think rỗng mà template viết trước lượt assistant cuối. Là context.",
+  dec:"Quyết định của dòng này: tool call model phải tự viết, kết thúc bằng <|im_end|> để biết dừng."};
+const MODES={
+ decision:{n:"37",pct:"/ 1,194 token · 3.1% · mode lab dùng",sup:["dec"],
+   why:"Chỉ quyết định cuối được tính loss: <code>&lt;tool_call&gt;</code> gọi <code>assign_vehicle</code> … <code>&lt;|im_end|&gt;</code>. Hai lượt trước có dòng training riêng của chúng."},
+ "all-assistant":{n:"106",pct:"/ 1,194 token · 8.9%",sup:["dec","prev"],
+   why:"Thêm hai lượt assistant trước. Nghe hợp lý, nhưng trong text này chúng đứng sau một prefix <b>không có</b> khối think rỗng, khác lúc inference (board D). Lab không dùng mode này."},
+ everything:{n:"1,194",pct:"/ 1,194 token · 100%",sup:["tpl","sys","col","user","prev","tool","gen","dec"],
+   why:"Model học viết lại cả system prompt, câu người dùng và <b>tool result</b> (chip đỏ). Train lên tool result là dạy model tự bịa observation."}};
+const F=$("#mxFlow");let mode=store.get("mxMode","decision"),selI=null;
+const parts=[];
+SEG.forEach(([k,t],si)=>{
+  if(k==="col"||k==="sys"){parts.push({k,t:k==="col"?"⋯ "+t+" ⋯":t.trim(),si,col:1});return}
+  const toks=t.split(/(<\|[a-z_]+\|>|<\/?[a-z_]+>|\n)/).filter(x=>x&&x!=="\n");
+  toks.forEach(x=>{
+    if(x==="<|im_start|>")parts.push({k:"br"});
+    if(/^</.test(x)){parts.push({k,t:x,si});return}
+    (k==="user"?x.split(/\s+/):x.split(/(?<=,)\s+/)).filter(Boolean).forEach(y=>parts.push({k,t:y,si}))})});
+parts.forEach((p,i)=>{if(p.k==="br"){if(i)F.appendChild(h(`<span class="tk br"></span>`));return}
+  const e=h(`<span class="tk${/^<\|/.test(p.t)||/^<\/?[a-z_]+>$/.test(p.t)?" sp":""}${p.col?" col":""}${p.k==="tool"?" trl":""}"></span>`);
+  e.textContent=p.t;e.onclick=()=>{selI=p.si;draw()};p.el=e;F.appendChild(e)});
+Object.keys(MODES).forEach(m=>{const c=h(`<button class="chip" type="button" data-m="${m}">${m}</button>`);c.onclick=()=>{mode=m;store.set("mxMode",m);draw()};$("#mxModes").appendChild(c)});
+function draw(){const M=MODES[mode];
+  $$("#mxModes .chip").forEach(c=>c.classList.toggle("on",c.dataset.m===mode));
+  parts.forEach(p=>{if(!p.el)return;p.el.classList.toggle("on",M.sup.includes(p.k));p.el.classList.toggle("hl",selI!=null&&p.si===selI)});
+  $("#mxN").textContent=M.n;$("#mxPct").textContent=M.pct;$("#mxWhy").innerHTML=M.why;
+  if(selI!=null){const k=SEG[selI][0],on=M.sup.includes(k);
+    $("#mxPiece").innerHTML=`<span class="lbl">Mảnh đang chọn</span>${WHAT[k]}<br><b style="color:var(--${on?(k==="tool"?"bad":"ok"):"ink3"})">${on?(k==="tool"?"Đang bị tính loss: sai.":"Được tính loss trong mode này."):"Chỉ là context trong mode này."}</b>`}}
+draw();
+})();
+
+/* ================= D · one row per decision ================= */
+(function(){
+const D=[{n:"get_shipment",prev:'giup toi.<|im_end|>'},{n:"find_vehicles",prev:'"vehicle_id": "XL-90"}\n</tool_response><|im_end|>'},
+  {n:"assign_vehicle",prev:'"capacity_kg": 5000}]\n</tool_response><|im_end|>'},{n:"trả lời",prev:'"vehicle_id": "XL-89"}\n</tool_response><|im_end|>'}];
+let whole=store.get("rwWhole",true),sel=0;
+const M=[["whole","Cả trajectory = 1 dòng"],["per","Mỗi quyết định = 1 dòng (lab)"]];
+M.forEach(([k,t])=>{const c=h(`<button class="chip" type="button" data-k="${k}">${t}</button>`);c.onclick=()=>{whole=k==="whole";store.set("rwWhole",whole);draw()};$("#rwMode").appendChild(c)});
+const bad=i=>whole&&i<3;
+function blk(i,state){return `<span class="bk ${state}" data-i="${i}">${D[i].n}</span>`}
+function draw(){
+  $$("#rwMode .chip").forEach(c=>c.classList.toggle("on",(c.dataset.k==="whole")===whole));
+  let html="";
+  if(whole){html=`<div class="ln"><b>1 dòng</b><span class="bk ctx">system + tools + user</span>`+D.map((d,i)=>`<span class="bk sup ${bad(i)?"bad":"good"}${i===sel?" sel":""}" data-i="${i}">${d.n}</span>`+(i<3?`<span class="bk tool">tool ↩</span>`:"")).join("")+`</div>`}
+  else{html=D.map((_,r)=>`<div class="ln"><b>dòng ${r+1}</b><span class="bk ctx">system + tools + user</span>`+D.slice(0,r+1).map((d,i)=>i<r?`<span class="bk" data-i="${i}">${d.n}</span><span class="bk tool">tool ↩</span>`:`<span class="bk sup good${i===sel?" sel":""}" data-i="${i}">${d.n}</span>`).join("")+`</div>`).join("")}
+  $("#rwTraj").innerHTML=html;
+  $$("#rwTraj .bk[data-i]").forEach(e=>e.onclick=()=>{sel=+e.dataset.i;draw()});
+  const p=esc(D[sel].prev).replace(/\n/g,"↵\n");
+  const inf=`<span class="d">…</span>${p}↵\n&lt;|im_start|&gt;assistant↵\n<span class="g">&lt;think&gt;↵↵&lt;/think&gt;↵↵</span>\n<span class="y">▸ quyết định ${sel+1}: ${D[sel].n}</span>`;
+  const mis=bad(sel);
+  const trn=`<span class="d">…</span>${p}↵\n&lt;|im_start|&gt;assistant↵\n`+(mis?`<span class="r">(không có khối think rỗng)</span>\n`:`<span class="g">&lt;think&gt;↵↵&lt;/think&gt;↵↵</span>\n`)+`<span class="y">▸ quyết định ${sel+1}: ${D[sel].n}</span>`;
+  $("#rwInf").innerHTML=inf;$("#rwTrn").innerHTML=trn;
+  const nb=whole?3:0;
+  $("#rwScore").innerHTML=`<span style="color:var(--${nb?"bad":"ok"})">${nb} / 4 lượt lệch prefix</span>`;
+  $("#rwNote").innerHTML=whole?(mis?`Quyết định ${sel+1} được học sau một prefix không bao giờ xuất hiện lúc inference. Đo trên Qwen3-0.6B (<code>data.position_check</code>): 3 trong 4 lượt lệch.`:"Lượt cuối là lượt duy nhất khớp: chỉ nó có khối think rỗng khi render cả trajectory.")
+    :"Mỗi dòng kết thúc ở một quyết định, nên quyết định nào cũng là lượt cuối và khớp với inference. 1 trajectory 4 quyết định → 4 dòng."}
+draw();
+})();
+
+/* ================= B · LoRA parameter counter ================= */
+(function(){
+const MODS=[["q_proj",1024,2048],["k_proj",1024,1024],["v_proj",1024,1024],["o_proj",2048,1024],["gate_proj",1024,3072],["up_proj",1024,3072],["down_proj",3072,1024]];
+const RS=[1,2,4,8,16,32,64,128],L=28,BASE=596049920,ALPHA=32;
+const PRE=[["all","all-linear (lab)",MODS.map(m=>m[0])],["qv","q, v (chỉ attention)",["q_proj","v_proj"]],["attn","q, k, v, o",["q_proj","k_proj","v_proj","o_proj"]]];
+let r=store.get("lrR",16),on=new Set(store.get("lrOn",MODS.map(m=>m[0])));
+RS.forEach(x=>{const c=h(`<button class="chip" type="button">${x}</button>`);c.dataset.r=x;c.onclick=()=>{r=x;draw()};$("#lrR").appendChild(c)});
+PRE.forEach(([k,t,ms])=>{const c=h(`<button class="chip" type="button">${t}</button>`);c.dataset.k=k;c.onclick=()=>{on=new Set(ms);draw()};$("#lrPre").appendChild(c)});
+MODS.forEach(([n,i,o])=>{const e=h(`<div class="mod" role="button" tabindex="0"><b>${n.replace("_proj","")}</b><span>${nf(i)} → ${nf(o)}</span><em></em></div>`);e.dataset.n=n;
+  const t=()=>{on.has(n)?on.delete(n):on.add(n);draw()};e.onclick=t;e.onkeydown=ev=>{if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();t()}};$("#lrMods").appendChild(e)});
+function fig(){const S=$("#lrFig");S.innerHTML="";const x0=20,y0=26,W=150,sc=W/1024,t=Math.max(1.5,r*sc);
+  el("text",{x:x0+W/2,y:y0-8,"text-anchor":"middle",style:"font:600 14px var(--f-body);fill:var(--ink2)"},S,"W · 1,024 × 1,024 · đóng băng");
+  el("rect",{x:x0,y:y0,width:W,height:W,rx:4,style:"fill:var(--s4t);stroke:var(--s4);stroke-width:2"},S);
+  el("text",{x:x0+W/2,y:y0+W/2+8,"text-anchor":"middle",style:"font:800 26px var(--f-display);fill:var(--s4)"},S,"W");
+  el("text",{x:x0+W+20,y:y0+W/2+8,"text-anchor":"middle",style:"font:700 24px var(--f-display);fill:var(--ink2)"},S,"+");
+  const bx=x0+W+40;
+  el("rect",{x:bx,y:y0,width:t,height:W,style:"fill:var(--s8)"},S);
+  el("text",{x:bx+t+6,y:y0+W+16,style:"font:600 13px var(--f-mono);fill:var(--ink2)"},S,`B: 1,024 × ${r}`);
+  const ax=bx+t+18;
+  el("rect",{x:ax,y:y0,width:W,height:t,style:"fill:var(--s8)"},S);
+  el("text",{x:ax,y:y0+t+16,style:"font:600 13px var(--f-mono);fill:var(--ink2)"},S,`A: ${r} × 1,024`);
+  el("text",{x:ax+W/2,y:y0+W/2+8,"text-anchor":"middle",style:"font:600 14px var(--f-body);fill:var(--ink3)"},S,"chỉ B và A được train");
+  el("text",{x:x0,y:y0+W+40,style:"font:13px var(--f-body);fill:var(--ink2)"},S,`W′ = W + (α/r)·B·A · α = ${ALPHA} → α/r = ${+(ALPHA/r).toFixed(3)} · vẽ đúng tỉ lệ`)}
+function draw(){store.set("lrR",r);store.set("lrOn",[...on]);
+  $$("#lrR .chip").forEach(c=>c.classList.toggle("on",+c.dataset.r===r));
+  PRE.forEach(([k,,ms],j)=>$$("#lrPre .chip")[j].classList.toggle("on",ms.length===on.size&&ms.every(m=>on.has(m))));
+  let per=0;const terms=[];
+  MODS.forEach(([n,i,o])=>{const v=r*(i+o),e=$(`#lrMods .mod[data-n="${n}"]`);e.classList.toggle("on",on.has(n));$("em",e).textContent=nf(v);if(on.has(n)){per+=v;terms.push(nf(v))}});
+  const tot=per*L,pct=tot/(BASE+tot)*100;
+  $("#lrTot").innerHTML=`${nf(tot)}<small>${tot?pct.toFixed(2)+"%":"–"}</small>`;
+  $("#lrAr").innerHTML=on.size?`mỗi layer: ${terms.join(" + ")}<br>= ${nf(per)} × ${L} layer = <b>${nf(tot)}</b><br>/ (${nf(BASE)} base + ${nf(tot)}) = ${pct.toFixed(2)}%`:"Chưa chọn layer nào: không có gì để train.";
+  const all=MODS.every(m=>on.has(m[0]))&&on.size===7,qv=on.size===2&&on.has("q_proj")&&on.has("v_proj");
+  $("#lrNote").innerHTML=all&&r===16?"<b>Cấu hình của lab:</b> 10,092,544 tham số = 1.67%, khớp số peft in ra khi train smoke."
+    :qv?`Chỉ attention: ít tham số hơn nhiều. Muốn so công bằng với r=16 all-linear (10,092,544) cần r ≈ ${Math.round(16*22528/5120)}. README (tuỳ chọn): <code>--target q_proj,v_proj</code>. LoRA Without Regret: gắn cả MLP thì tốt hơn.`
+    :all?`r gấp đôi → tham số gấp đôi. α/r = ${+(ALPHA/r).toFixed(3)}: với α cố định, r lớn thì mỗi đơn vị của B·A được nhân nhỏ hơn.`
+    :"Bấm một ô để bật/tắt LoRA trên layer đó. MLP (gate, up, down) chiếm phần lớn tham số.";
+  fig()}
+draw();
+})();
+
+/* ================= C · pass@k vs pass^k ================= */
+(function(){
+const P=$("#pkP"),K=$("#pkK");
+function draw(){const p=+P.value,k=+K.value;$("#pkPo").textContent=p.toFixed(2);$("#pkKo").textContent=k;
+  const at=1-Math.pow(1-p,k),hat=Math.pow(p,k);
+  $("#pkAt").textContent=at.toFixed(2);$("#pkHat").textContent=hat.toFixed(2);
+  $("#pkRead").innerHTML=`Với p = ${p.toFixed(2)}, k = ${k}: <b>${Math.round(at*100)}%</b> task có ít nhất một lượt đúng, nhưng chỉ <b>${Math.round(hat*100)}%</b> task đúng cả ${k} lượt.`+(k===1?" Với k = 1 hai số bằng nhau.":"");
+  const S=$("#pkChart");S.innerHTML="";const X=v=>50+(v-1)/7*390,Y=v=>215-v*190;
+  for(let g=0;g<=4;g++){const y=Y(g/4);el("line",{x1:50,x2:440,y1:y,y2:y,style:"stroke:var(--line);stroke-width:1"},S);el("text",{x:42,y:y+4,"text-anchor":"end",style:"font:13px var(--f-mono);fill:var(--ink3)"},S,(g/4).toFixed(2))}
+  for(let i=1;i<=8;i++)el("text",{x:X(i),y:236,"text-anchor":"middle",style:`font:${i===k?700:400} 14px var(--f-mono);fill:var(--${i===k?"ink":"ink3"})`},S,"k="+i);
+  el("line",{x1:X(k),x2:X(k),y1:Y(1),y2:Y(0),style:"stroke:var(--ink3);stroke-width:1;stroke-dasharray:4 4"},S);
+  [["s1",i=>1-Math.pow(1-p,i),"pass@k"],["s4",i=>Math.pow(p,i),"pass^k"]].forEach(([c,f,nm])=>{
+    const pts=[];for(let i=1;i<=8;i++)pts.push(X(i)+","+Y(f(i)));
+    el("polyline",{points:pts.join(" "),style:`fill:none;stroke:var(--${c});stroke-width:3`},S);
+    for(let i=1;i<=8;i++)el("circle",{cx:X(i),cy:Y(f(i)),r:i===k?6:3.5,style:`fill:var(--${c})`},S);
+    el("text",{x:X(8)-4,y:Y(f(8))+(c==="s1"?-10:-10),"text-anchor":"end",style:`font:700 16px var(--f-body);fill:var(--${c})`},S,nm)});
+  const r=rng(21+k),G=$("#pkSim");G.style.gridTemplateColumns=`repeat(${k},1fr)`;G.innerHTML="";let any=0,all=0;
+  for(let t=0;t<10;t++){let c=0;for(let j=0;j<k;j++){const ok=r()<p;c+=ok;G.appendChild(h(`<i class="${ok?"p":""}"></i>`))}any+=c>0;all+=c===k}
+  $("#pkSimL").textContent=`Mô phỏng 10 task × ${k} lượt · ${any} có ≥ 1 PASS · ${all} PASS cả ${k}`}
+[P,K].forEach(x=>x.oninput=draw);draw();
+})();
+
+/* ================= E · prompt tokens per call ================= */
+(function(){
+const C={tool:{zero:948,few:1896,src:"Contract A, đo bằng tokenizer Qwen3-0.6B: zero-shot 948 (luật + 6 tool schema), 4-shot 1,896."},
+         sql:{zero:255,few:487,src:"Contract B: zero-shot 255, 4-shot 487. Adapted chỉ dùng prompt zero cho SQL nếu train cả SQL (--contracts tool sql)."}};
+let c=store.get("tkC","tool");const N=$("#tkN");
+[["tool","A · tool-call"],["sql","B · SQL"]].forEach(([k,t])=>{const b=h(`<button class="chip" type="button">${t}</button>`);b.dataset.k=k;b.onclick=()=>{c=k;store.set("tkC",c);draw()};$("#tkC").appendChild(b)});
+const calls=v=>{const x=Math.pow(10,1+4*v/100),m=Math.pow(10,Math.floor(Math.log10(x)));return Math.round(x/m*2)/2*m};
+function draw(){const d=C[c],n=calls(+N.value),mx=1896,per=d.few-d.zero;
+  $$("#tkC .chip").forEach(b=>b.classList.toggle("on",b.dataset.k===c));
+  $("#tkBars").innerHTML=[["base · few (4 ví dụ)",d.zero,d.few-d.zero],["adapted · zero",d.zero,0]].map(([t,a,b])=>
+    `<div class="bar"><span>${t}</span><div class="tr"><i style="width:${a/mx*100}%;background:var(--s4)"></i><i style="width:${b/mx*100}%;background:var(--s3)"></i></div><b>${nf(a+b)}</b></div>`).join("");
+  $("#tkSrc").textContent=d.src;
+  $("#tkTask").innerHTML=c==="tool"?`<b>Một task “đổi xe” = 4 call</b> (get_shipment → find_vehicles → assign_vehicle → trả lời). Phần ví dụ được gửi lại ở cả 4 call: <b>4 × ${nf(per)} = ${nf(4*per)}</b> token prompt thêm cho một task, chưa kể lịch sử hội thoại dài dần.`
+    :`<b>Một câu hỏi SQL = 1 call.</b> Phần ví dụ: <b>${nf(per)}</b> token prompt thêm cho mỗi câu hỏi.`;
+  $("#tkNo").textContent=nf(n);
+  $("#tkPer").textContent=nf(per);$("#tkDay").textContent=nf(per*n);$("#tkMon").textContent=nf(per*n*30)}
+N.oninput=draw;draw();
+})();
+
+/* ================= export flow ================= */
+(function(){
+const ST=[
+ ["merge","W + (α/r)·B·A","Gộp adapter vào weights","Cộng B·A vào W, ra một checkpoint bình thường ở <code>out/merged</code>. Không còn adapter riêng, không thêm độ trễ lúc chạy (LoRA paper).","Merge sai model gốc hoặc sai adapter: file vẫn ra, chỉ có điểm dev mới cho biết."],
+ ["convert","convert_hf_to_gguf.py","Đổi sang GGUF f16","Một file <code>n21-f16.gguf</code> chứa weights + tokenizer + <b>chat template</b>. Converter lấy từ đúng tag <code>b12977</code> của llama.cpp.","Template trong GGUF là bản sao riêng. Script in ra <code>chat template stored in GGUF: yes/NO</code>."],
+ ["quant","llama-quantize","Nén Q8_0 / Q4_K_M","Ít bit hơn cho mỗi weight → file nhỏ hơn, chạy nhanh hơn trên CPU. Đổi lại có thể mất một chút chất lượng.","Nén càng mạnh, điểm càng dễ tụt. Bao nhiêu thì phải đo trên dev, đừng đoán."],
+ ["serve","llama-server --jinja","Phục vụ qua API","<code>--jinja</code>: server dùng chat template nằm <b>trong GGUF</b>, không phải template của transformers. Script gửi <code>enable_thinking=false</code> qua <code>chat_template_kwargs</code>.","Template khác hoặc thiếu <code>enable_thinking=false</code>: không có lỗi nào, chỉ có điểm tụt. Thử <code>--no-template-kwargs</code>."],
+ ["rerun","chạy lại dev slice","So với trước export","Cùng dev task, prompt zero, k = 3, cho từng file f16 / Q8_0 / Q4_K_M. So với <code>results/adapted-tool-zero.json</code>. Ghi <code>results/export.json</code>.","Thiếu file của bước ③ thì bước này dừng: chạy bước ③ trước."]];
+let s=store.get("exS",0);
+ST.forEach(([k,cmd,t],i)=>{const e=h(`<div class="stg" role="button" tabindex="0"><b>${t}</b><span>${cmd}</span></div>`);e.onclick=()=>{s=i;draw()};e.onkeydown=ev=>{if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();s=i;draw()}};$("#exFlow").appendChild(e)});
+function draw(){store.set("exS",s);$$("#exFlow .stg").forEach((e,i)=>e.classList.toggle("on",i===s));const[, ,t,d,w]=ST[s];
+  $("#exDet").innerHTML=`<h4>${s+1} · ${t}</h4><p>${d}</p><p class="small" style="color:var(--warn)"><b>Dễ hỏng ở đâu:</b> ${w}</p>`}
+draw();
+})();
+
+/* ================= reading ================= */
+(function(){
+const T={start:["★ Bắt đầu","s8t"],lora:["LoRA & PEFT","s8t"],prompt:["Train hay prompt","s3t"],eval:["Đo & so sánh","s4t"],tpl:["Template & export","s0t"],model:["Model & recipe","s5t"]};
+const IC={lora:"🧩",prompt:"⚖️",eval:"📏",tpl:"📦",model:"🧠"};
+const A="https://arxiv.org/abs/";
+const R=[
+ ["eval",1,"τ-bench","2024",A+"2406.12045","Agent + tool + user giả lập, chấm bằng state cuối của DB. Định nghĩa pass^k = cả k lượt đều đúng."],
+ ["lora",1,"LoRA","2021",A+"2106.09685","Trên GPT-3 175B: ít hơn 10,000× tham số train, ít hơn 3× bộ nhớ GPU, không thêm độ trễ sau merge."],
+ ["lora",1,"LoRA Without Regret","Thinking Machines 2025","https://thinkingmachines.ai/blog/lora/","Bằng full FT trên dataset nhỏ và vừa; gắn vào mọi layer kể cả MLP; LR ≈ 10× full FT; không thích batch lớn."],
+ ["tpl",1,"TRL · SFT Trainer","Hugging Face","https://huggingface.co/docs/trl/main/sft_trainer","assistant_only_loss cần {% generation %} trong template; template Qwen3 không có, nên phải in mask ra để kiểm."],
+ ["prompt",1,"Many-Shot In-Context Learning","2024",A+"2404.11018","Many-shot thường ngang fine-tuning, nhưng chi phí inference tăng tuyến tính theo số ví dụ."],
+ ["lora",0,"LoRA Learns Less and Forgets Less","2024",A+"2405.09673","LoRA kém full FT ở code/toán, nhưng giữ được nhiều khả năng ngoài miền hơn: lý do vẫn phải đo regression."],
+ ["lora",0,"QLoRA","2023",A+"2305.14314","NF4 + double quantization + paged optimizer; 65B trên một GPU 48 GB. Với 0.6B thì không cần."],
+ ["lora",0,"PEFT · LoRA reference","Hugging Face","https://huggingface.co/docs/peft/main/en/package_reference/lora","Mọi tham số của LoraConfig: r, lora_alpha, target_modules, init."],
+ ["prompt",0,"ICL vs fine-tuning (Lampinen et al.)","2025",A+"2505.00661","Trong thí nghiệm có kiểm soát, ICL tổng quát hoá linh hoạt hơn FT."],
+ ["prompt",0,"LoRA Land","2024",A+"2405.00732","310 adapter, 10 base, 31 task hẹp: trung bình +34 điểm so với base. Số gộp, theo task."],
+ ["prompt",0,"LIMA","2023",A+"2305.11206","1,000 ví dụ chọn kỹ: SFT dạy phong cách và định dạng, kiến thức đến từ pretraining."],
+ ["eval",0,"Fine-tuning compromises safety (Qi et al.)","2023",A+"2310.03693","10 ví dụ đối nghịch phá được safety; fine-tune lành tính cũng làm nó giảm. Đo cả thứ không train."],
+ ["tpl",0,"llama.cpp · quantize README","GitHub","https://github.com/ggml-org/llama.cpp/blob/master/tools/quantize/README.md","Bits/weight của từng kiểu quant (Q8_0 8.50 · Q4_K_M 4.89, ví dụ 8B)."],
+ ["tpl",0,"llama.cpp · llama-server","GitHub","https://github.com/ggml-org/llama.cpp/tree/master/tools/server","API kiểu OpenAI; --jinja dùng chat template trong GGUF."],
+ ["tpl",0,"llama.cpp issue #18895","GitHub","https://github.com/ggml-org/llama.cpp/issues/18895","Một ca template tuỳ chỉnh trong GGUF bị từ chối."],
+ ["tpl",0,"Llama 3: eot_id vs end_of_text","GitHub","https://github.com/meta-llama/llama3/issues/104","Token dừng sai → model nói tràn sang lượt sau. Template không chỉ là định dạng."],
+ ["model",0,"Qwen3 Technical Report","2025",A+"2505.09388","~36T token, 119 ngôn ngữ, 0.6B–235B; model nhỏ được distill từ model lớn."],
+ ["model",0,"Qwen/Qwen3-0.6B","Hugging Face","https://huggingface.co/Qwen/Qwen3-0.6B","Model card, Apache-2.0, config.json (shape dùng trong board B)."]];
+let topic=null;const L=$("#readList");
+R.forEach(([k,star,t,y,u,d])=>{const e=h(`<div class="it${star?" star":""}" data-k="${k}"><i style="--tc:var(--${T[k][1]})">${IC[k]}</i><a target="_blank" rel="noopener" href="${u}">${t}<small>${y}</small></a><span>${d}</span></div>`);L.appendChild(e)});
+function draw(){$$("#readTopics .chip").forEach(c=>c.classList.toggle("on",c.dataset.k===topic));
+  $$(".it",L).forEach(e=>e.classList.toggle("dim",!!topic&&(topic==="start"?!e.classList.contains("star"):e.dataset.k!==topic)))}
+Object.entries(T).forEach(([k,[t]])=>{const c=h(`<button class="chip" type="button" data-k="${k}">${t}</button>`);c.onclick=()=>{topic=topic===k?null:k;draw()};$("#readTopics").appendChild(c)});
+draw();
+})();
+
+/* ================= faq ================= */
+const SC=`<span class="pill" style="--c:var(--bad);--ct:var(--badt)">sự cố</span>`;
+acc("faqAcc",[
+ [`Hết bộ nhớ GPU (CUDA out of memory) ${SC}`,`Bước ③: thêm <code>--limit 20</code>, hoặc giảm <code>--batch</code> (mặc định 16), ví dụ <code>--batch 4</code>. Đừng trộn run có <code>--limit</code> khác nhau. Bước ②: chạy <code>--smoke</code> trước; trên GPU script đã dùng batch 2 + gradient checkpointing; vẫn OOM thì thêm <code>--batch 1</code> (effective batch vẫn là 8). Vẫn không được: restart runtime rồi chạy lại, hoặc dùng adapter recorded.`],
+ [`T4 không có bf16? ${SC}`,`Đúng: T4 là compute 7.5, bf16 cần ≥ 8.0. <code>labkit/device.py</code> tự chọn fp16 và in <code>compute 7.x &lt; 8.0 → fp16</code>. Đừng ép bf16: <code>torch.cuda.is_bf16_supported()</code> trả True trên T4 vì tính cả giả lập, chạy chậm mà không báo lỗi.`],
+ [`Không có GPU`,`Mac (MPS) và CPU chạy được bước ①, ③, ④. Bước ②: dùng adapter tham chiếu của GV, chạy <code>--adapter &lt;adapter của GV&gt; --label recorded</code> ở bước ③. Ghi rõ trong REPORT.`],
+ [`Colab ngắt phiên giữa chừng ${SC}`,`Colab miễn phí giới hạn thời gian dùng GPU và có thể ngắt khi để yên. Chạy liền các bước; sau mỗi bước, lưu <code>adapters/</code> và <code>results/</code> ra Drive hoặc commit (GGUF thì không commit). Mất adapter mà hết giờ: dùng recorded và ghi rõ.`],
+ [`Bước ① báo AssertionError ${SC}`,`<code>tool results must never carry loss</code>: mask đang tính loss lên tool result. <code>the decision must end with the stop token</code>: phần được train không kết thúc ở <code>&lt;|im_end|&gt;</code>, model sẽ không học cách dừng. <code>the inference prompt must be a prefix of the training text</code>: prompt lúc chạy khác text lúc train, thường do sửa prompt hay template ở một chỗ mà quên chỗ kia. Lab cũ từng gặp: mọi adapter được 0.000 dù loss rất đẹp. Mọi prompt nằm ở <code>labkit/prompts.py</code>.`],
+ [`Lỗi “task_id(s) outside the train split” ${SC}`,`Một dòng training đến từ task dev/test. Hay gặp khi dùng trajectory N19 của nhóm: lọc chỉ giữ task của split train. Một task bị lọt làm phồng điểm dev cho mọi dòng của nó.`],
+ [`Lỗi “has N tokens &gt; max_length” ${SC}`,`Tăng <code>max_length</code> (mặc định 1536 trong <code>labkit/train.py</code>), đừng cắt bớt: cắt sẽ cắt mất chính quyết định cần học.`],
+ [`Base được 0 hết, có sai không?`,`Không hẳn. Lượt đo thử (6 task dev, greedy) cho base 0.6B 0/6 ở tool contract, cả zero-shot lẫn 4-shot. Đọc <code>failures</code> và <code>samples</code> trong <code>results/*.json</code> để biết vì sao, và ghi vào REPORT.`],
+ [`Bước ④ dừng vì thiếu file ${SC}`,`Bước ④ so với <code>results/adapted-tool-zero.json</code> của bước ③: chạy bước ③ trước. Lỗi <code>llama-server exited</code> / <code>did not become healthy</code>: đọc dòng lỗi script in ra. Server chạy ở port 8090 (Colab đã giữ 8080); nếu port vẫn bận, thêm <code>--port 8095</code>.`],
+ [`Dùng TRL, Unsloth hay code của mình được không?`,`Được. Giữ ba điều: đã in và đọc mask, chấm trên cùng dev task IDs và cùng k, mỗi run có nhãn live/recorded. Adapter định dạng PEFT đưa thẳng vào <code>steps/3_compare.py --adapter</code> được.`],
+ [`verify.py báo FAIL ở dòng REPORT`,`REPORT phải chứa đúng hai số pass^k của <code>results/compare.json</code>, viết 2 chữ số thập phân (ví dụ 0.42), và không còn ô <code>[điền …]</code>.`],
+ [`Xong sớm thì làm gì? (tuỳ chọn, không chấm)`,`Micro-sweep <code>--r 4/16/64</code> × <code>--lr 5e-5/2e-4/5e-4</code>, mỗi lần đổi một thứ · <code>--target q_proj,v_proj</code> với số tham số tương đương · train cả hai contract <code>--contracts tool sql</code> (khi đó regression đo bằng gì?) · dùng trajectory N19 của nhóm: mỗi dòng cần <code>task_id</code>, <code>contract</code>, <code>user</code>, <code>messages</code>, <code>verdict.ok</code>.`]],[0,4]);
+/* ================= search ================= */
+const norm=s=>s.normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/đ/g,"d").replace(/Đ/g,"D").toLowerCase();
+const plain=b=>{const c=b.cloneNode(true);c.querySelectorAll("style,script,svg").forEach(x=>x.remove());return c.textContent.replace(/\s+/g," ")};
+const IDX=boards.map((b,i)=>{const raw=plain(b);return{i,t:b.dataset.title,g:b.dataset.group,c:b.dataset.sec,raw,x:norm(b.dataset.title+" "+raw)}});
+function openSearch(){$("#search").classList.add("on");$("#q").value="";runQ();$("#q").focus()}
+function closeSearch(){$("#search").classList.remove("on");$("#q").blur()}
+let qsel=0;
+function runQ(){const q=norm($("#q").value.trim()),ul=$("#qres");ul.innerHTML="";const words=q.split(/\s+/).filter(Boolean);
+  const res=IDX.map(d=>{let sc=0;for(const w of words){if(norm(d.t).includes(w))sc+=5;const k=d.x.split(w).length-1;if(!k)return null;sc+=Math.min(k,5)}return{d,sc}}).filter(Boolean).sort((a,b)=>b.sc-a.sc).slice(0,9);
+  res.forEach(({d},j)=>{let snip="";if(words.length){const k=d.x.indexOf(words[0]);const raw=d.raw;snip=k>=0?"…"+raw.substr(Math.max(0,k-30),90)+"…":""}
+    const li=h(`<li><i style="background:var(--${d.c})"></i><b>${d.g} · ${d.t}</b><span></span></li>`);$("span",li).textContent=snip||" ";li.onclick=()=>{closeSearch();show(d.i)};ul.appendChild(li)});
+  qsel=0;$$("li",ul).forEach((l,j)=>l.classList.toggle("sel",j===0))}
+$("#q").addEventListener("input",runQ);
+$("#q").addEventListener("keydown",e=>{const ls=$$("#qres li");if(e.key==="Escape")closeSearch();else if(e.key==="ArrowDown"){e.preventDefault();qsel=Math.min(ls.length-1,qsel+1)}else if(e.key==="ArrowUp"){e.preventDefault();qsel=Math.max(0,qsel-1)}else if(e.key==="Enter"&&ls[qsel]){ls[qsel].click()}ls.forEach((l,j)=>l.classList.toggle("sel",j===qsel))});
+$("#search").addEventListener("click",e=>{if(e.target.id==="search")closeSearch()});
+$("#openSearch").onclick=openSearch;
+
+/* ================= start ================= */
+const startId=location.hash.slice(1);const si=boards.findIndex(b=>b.id===startId);
+show(si>=0?si:0,false);
+window.addEventListener("hashchange",()=>{const i=boards.findIndex(b=>b.id===location.hash.slice(1));if(i>=0&&i!==cur)show(i,false)});
+window.__n21guide={boards:boards.length,show};
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 298" width="960" role="img" aria-label="Số token được tính loss theo từng mode"><title>Số token được tính loss theo từng mode</title><style>
+.bg{fill:#fdfcf9}.ink{fill:#16171b}.ink2{fill:#41454d}.ink3{fill:#6b707a}.line{stroke:#dad6cc}
+.blue{fill:#1f57c8}.gold{fill:#c99a2e}.green{fill:#16794a}.grey{fill:#c9c5bb}.purple{fill:#6d3fd1}.red{fill:#b4232f}.teal{fill:#0f6e78}
+.sblue{stroke:#1f57c8}.sgreen{stroke:#16794a}.steal{stroke:#0f6e78}.sred{stroke:#b4232f}.sink3{stroke:#6b707a}
+.tint{fill:#ebe8df}.tgreen{fill:#daf0e3}.tpurple{fill:#ebe3fb}.tteal{fill:#d9eeee}.tblue{fill:#e0e8fb}.tred{fill:#f8dfe0}.tgold{fill:#f5ebcf}
+text{font-family:-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+.h{font-size:22px;font-weight:700}.b{font-size:16px}.s{font-size:13px}.m{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}
+.big{font-size:30px;font-weight:800}
+@media (prefers-color-scheme:dark){.bg{fill:#14171d}.ink{fill:#eceef2}.ink2{fill:#b8bdc7}.ink3{fill:#969cab}.line{stroke:#2b3039}
+.grey{fill:#3a3f49}.tint{fill:#1b1f27}.tgreen{fill:#12301f}.tpurple{fill:#241a3d}.tteal{fill:#122a2d}.tblue{fill:#16203d}.tred{fill:#3b1a1e}.tgold{fill:#33270c}
+.blue{fill:#8aa9ff}.green{fill:#5fd38e}.purple{fill:#b49bff}.red{fill:#ff7b85}.teal{fill:#4cc3cc}.gold{fill:#f0c050}
+.sblue{stroke:#8aa9ff}.sgreen{stroke:#5fd38e}.steal{stroke:#4cc3cc}.sred{stroke:#ff7b85}}
+</style><rect class="bg" width="960" height="298" rx="14"/><text x="30" y="38" class="h ink">Loss chỉ rơi vào vài chục token</text><rect x="30" y="70" width="900" height="30" rx="6" class="grey"/><rect x="902" y="70" width="28" height="30" rx="6" class="green"/><text x="30" y="120" class="b ink"><tspan style="font-weight:700">37</tspan> / 1,194 token (3.1%) · decision (lab dùng)</text><rect x="30" y="132" width="900" height="30" rx="6" class="grey"/><rect x="850" y="132" width="80" height="30" rx="6" class="gold"/><text x="30" y="182" class="b ink"><tspan style="font-weight:700">106</tspan> / 1,194 token (8.9%) · mọi lượt assistant</text><rect x="30" y="194" width="900" height="30" rx="6" class="grey"/><rect x="30" y="194" width="900" height="30" rx="6" class="red"/><text x="30" y="244" class="b ink"><tspan style="font-weight:700">1,194</tspan> / 1,194 token (100.0%) · everything (lỗi kinh điển)</text><text x="30" y="262" class="s ink3">Một dòng tool-call thật, đếm bằng tokenizer Qwen3-0.6B.</text><text x="30" y="280" class="s ink3">Mode "everything" tính loss cả lên tool result → model học tự viết observation.</text></svg>

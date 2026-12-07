@@ -1,0 +1,1201 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>N21 Lab Copilot</title>
+<meta name="description" content="Hướng dẫn tương tác cho LAB 21: LoRA SFT trên Qwen3-0.6B, so với chính base model khi dùng prompt tốt nhất, trên cùng bộ dev task.">
+<style>
+/* N21 · Lab copilot. One 16:9 board at a time; every size is a multiple of --u (1% of board width). */
+:root{
+  --bg:#efede7; --board:#fdfcf9; --ink:#16171b; --ink2:#41454d; --ink3:#5d626b; --line:#dad6cc; --tint:#ebe8df; --tint2:#e1ddd2;
+  --grid:rgba(22,23,27,.05);
+  --s0:#0f6e78; --s0t:#d9eeee;   /* bắt đầu */
+  --s1:#b45309; --s1t:#fbe9d3;   /* ý tưởng */
+  --s2:#c2410c; --s2t:#fbe3d8;   /* dữ liệu */
+  --s3:#6d3fd1; --s3t:#ebe3fb;   /* nhãn */
+  --s4:#1f57c8; --s4t:#e0e8fb;   /* train */
+  --s5:#16794a; --s5t:#daf0e3;   /* đo */
+  --s6:#b8236d; --s6t:#f9e0ec;   /* app */
+  --s7:#3c5466; --s7t:#e2e8ee;   /* starter */
+  --s8:#8a6400; --s8t:#f5ebcf;   /* nộp */
+  --bad:#b4232f; --badt:#f8dfe0; --ok:#16794a; --okt:#daf0e3; --warn:#975a00; --warnt:#f8ecd2;
+  --code:#ece9e1; --term:#1a1c21; --termink:#e6e4de; --termdim:#8d93a0;
+  --shadow:0 1px 2px rgba(22,23,27,.06),0 10px 30px rgba(22,23,27,.08);
+  --f-display:"Avenir Next","Segoe UI Variable Display","Segoe UI","Helvetica Neue",Arial,sans-serif;
+  --f-body:"Segoe UI Variable Text","Segoe UI",-apple-system,"Helvetica Neue",Roboto,Arial,sans-serif;
+  --f-mono:ui-monospace,"SF Mono","Cascadia Code",Menlo,Consolas,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0c0e12; --board:#14171d; --ink:#eceef2; --ink2:#b8bdc7; --ink3:#969cab; --line:#2b3039; --tint:#1b1f27; --tint2:#242a34;
+  --grid:rgba(236,238,242,.04);
+  --s0:#4cc3cc; --s0t:#122a2d; --s1:#f4a84a; --s1t:#33220c; --s2:#ff8a5b; --s2t:#36190d; --s3:#b49bff; --s3t:#241a3d;
+  --s4:#8aa9ff; --s4t:#16203d; --s5:#5fd38e; --s5t:#12301f; --s6:#ff7fb8; --s6t:#3a1427; --s7:#9fb5c6; --s7t:#1c252d;
+  --s8:#f0c050; --s8t:#33270c;
+  --bad:#ff7b85; --badt:#3b1a1e; --ok:#5fd38e; --okt:#12301f; --warn:#f2b84b; --warnt:#35270d;
+  --code:#1f232b; --term:#090a0d; --termink:#dfe2e8; --termdim:#7d8494;
+  --shadow:0 1px 2px rgba(0,0,0,.35),0 12px 32px rgba(0,0,0,.4);
+  color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0c0e12; --board:#14171d; --ink:#eceef2; --ink2:#b8bdc7; --ink3:#969cab; --line:#2b3039; --tint:#1b1f27; --tint2:#242a34;
+  --grid:rgba(236,238,242,.04);
+  --s0:#4cc3cc; --s0t:#122a2d; --s1:#f4a84a; --s1t:#33220c; --s2:#ff8a5b; --s2t:#36190d; --s3:#b49bff; --s3t:#241a3d;
+  --s4:#8aa9ff; --s4t:#16203d; --s5:#5fd38e; --s5t:#12301f; --s6:#ff7fb8; --s6t:#3a1427; --s7:#9fb5c6; --s7t:#1c252d;
+  --s8:#f0c050; --s8t:#33270c;
+  --bad:#ff7b85; --badt:#3b1a1e; --ok:#5fd38e; --okt:#12301f; --warn:#f2b84b; --warnt:#35270d;
+  --code:#1f232b; --term:#090a0d; --termink:#dfe2e8; --termdim:#7d8494;
+  --shadow:0 1px 2px rgba(0,0,0,.35),0 12px 32px rgba(0,0,0,.4);
+  color-scheme:dark}
+
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 var(--f-body);-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font:inherit;color:inherit}
+a{color:var(--c,var(--s0))}
+:focus-visible{outline:2px solid var(--c,var(--s0));outline-offset:2px}
+code,kbd,.mono{font-family:var(--f-mono)}
+code,kbd,pre,.mono,.term,.tk,.pill,.board,svg text{font-variant-ligatures:none!important;font-feature-settings:"liga" 0,"calt" 0!important}
+code{font-size:.92em;background:var(--code);padding:.05em .35em;border-radius:.3em}
+kbd{font-size:.88em;border:1px solid var(--line);border-bottom-width:2px;border-radius:.3em;padding:0 .35em;background:var(--board)}
+
+/* ---------- shell ---------- */
+.app{display:grid;grid-template-columns:auto 1fr;height:100vh;height:100dvh}
+.rail{width:236px;border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.brand{padding:16px 18px 10px;display:grid;grid-template-columns:auto 1fr;gap:3px 12px;align-items:center}
+.brand svg{grid-row:span 2;width:40px;height:40px}
+.brand b{display:block;font:700 11px/1 var(--f-mono);letter-spacing:.14em;color:var(--s0);text-transform:uppercase}
+.brand span{display:block;font:700 17px/1.15 var(--f-display)}
+.searchbtn{margin:4px 14px 8px;display:flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--board);border-radius:9px;padding:7px 10px;color:var(--ink3);cursor:pointer;font-size:13.5px;text-align:left}
+.searchbtn kbd{margin-left:auto}
+nav.toc{overflow:auto;padding:2px 10px 12px;flex:1}
+.toc h6{margin:12px 9px 3px;font:700 10.5px/1 var(--f-mono);letter-spacing:.12em;text-transform:uppercase;color:var(--ink3)}
+.toc a{display:flex;gap:9px;align-items:center;padding:6px 9px;border-radius:8px;color:var(--ink2);text-decoration:none;font-size:14px;line-height:1.3}
+.toc a:hover{background:var(--tint)}
+.toc a.on{background:var(--tint2);color:var(--ink);font-weight:600}
+.toc a i{width:10px;height:10px;border-radius:3px;flex:none}
+.toc a.seen i{box-shadow:0 0 0 2px var(--board),0 0 0 3.5px currentColor}
+.railfoot{padding:10px 16px 14px;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:12.5px;color:var(--ink3)}
+.railfoot button{border:1px solid var(--line);background:var(--board);border-radius:7px;padding:4px 10px;cursor:pointer;font-size:12.5px}
+
+.view{display:flex;flex-direction:column;min-width:0;min-height:0}
+.topbar{display:flex;align-items:center;gap:14px;padding:10px 22px}
+.crumb{font:600 12px/1.6 var(--f-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:46%}
+.prog{flex:1;height:4px;background:var(--line);border-radius:4px;overflow:hidden}
+.prog i{display:block;height:100%;background:var(--cur,var(--s0));width:0;transition:width .3s}
+.pager{display:flex;gap:6px;align-items:center}
+.pager button,.menu{border:1px solid var(--line);background:var(--board);border-radius:8px;width:34px;height:30px;cursor:pointer;font-size:15px}
+.pager span{font:12px var(--f-mono);color:var(--ink2);min-width:4.2em;text-align:center}
+.menu{display:none}
+.stagewrap{flex:1;display:grid;place-items:center;min-height:0;padding:2px 22px 18px}
+.stage{width:min(100%, calc((100vh - 76px) * 16 / 9));width:min(100%, calc((100dvh - 76px) * 16 / 9));aspect-ratio:16/9;container-type:inline-size;position:relative}
+
+/* ---------- board ---------- */
+.board{--u:1cqw;position:absolute;inset:0;display:none;flex-direction:column;background:var(--board);border:1px solid var(--line);border-radius:calc(var(--u)*1.2);box-shadow:var(--shadow);padding:calc(var(--u)*2.6) calc(var(--u)*3.2) calc(var(--u)*2.2);overflow:hidden;font-size:calc(var(--u)*1.32);line-height:1.45;
+  background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:calc(var(--u)*2.5) calc(var(--u)*2.5);background-position:-1px -1px}
+.board.on{display:flex;animation:enter .32s ease}
+@keyframes enter{from{opacity:0;transform:translateY(calc(var(--u)*.6))}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion: reduce){.board.on{animation:none}*{transition:none!important;animation:none!important}}
+.board::before{content:"";position:absolute;left:0;top:0;bottom:0;width:calc(var(--u)*.45);background:var(--c)}
+.head{display:flex;align-items:flex-end;gap:calc(var(--u)*2);margin-bottom:calc(var(--u)*1.4)}
+.head .kick{font:700 calc(var(--u)*1.0)/1 var(--f-mono);letter-spacing:.14em;text-transform:uppercase;color:var(--c);margin-bottom:calc(var(--u)*.7);display:flex;gap:.8em;align-items:center}
+.head .kick b{display:inline-grid;place-items:center;min-width:2.2em;height:2.2em;border-radius:.5em;background:var(--c);color:var(--board);letter-spacing:0}
+.head h2{margin:0;font:700 calc(var(--u)*2.65)/1.12 var(--f-display);letter-spacing:-.01em;max-width:30em}
+.head .lede{margin:calc(var(--u)*.6) 0 0;color:var(--ink2);font-size:calc(var(--u)*1.42);max-width:58em}
+.head .grow{flex:1}
+.body{flex:1;min-height:0;display:grid;gap:calc(var(--u)*1.8)}
+.c2{grid-template-columns:1fr 1fr}.c3{grid-template-columns:repeat(3,1fr)}.c12{grid-template-columns:1fr 1.25fr}.c21{grid-template-columns:1.25fr 1fr}.c13{grid-template-columns:1fr 1.7fr}.c31{grid-template-columns:1.7fr 1fr}
+.col{display:flex;flex-direction:column;gap:calc(var(--u)*1.1);min-height:0;min-width:0}
+.foot{margin-top:calc(var(--u)*1.0);font-size:calc(var(--u)*1.02);color:var(--ink3);display:flex;gap:1.4em;align-items:center}
+.foot .next{margin-left:auto;border:0;background:var(--c);color:var(--board);border-radius:.5em;padding:.45em 1em;font-weight:700;cursor:pointer;font-size:calc(var(--u)*1.1)}
+
+/* ---------- parts ---------- */
+.card{background:var(--board);border:1px solid var(--line);border-radius:calc(var(--u)*.8);padding:calc(var(--u)*1.1) calc(var(--u)*1.3);min-width:0}
+.card.tint{background:var(--ct,var(--tint));border-color:transparent}
+.card h3{margin:0 0 .35em;font:700 calc(var(--u)*1.5)/1.2 var(--f-display)}
+.card h4{margin:0 0 .3em;font:700 calc(var(--u)*1.22)/1.25 var(--f-display)}
+.card p{margin:.2em 0}
+.lbl{font:700 calc(var(--u)*.92)/1 var(--f-mono);letter-spacing:.12em;text-transform:uppercase;color:var(--c);margin-bottom:.6em;display:block}
+.muted{color:var(--ink3)}
+.small{font-size:.86em}
+.tiny{font-size:.76em}
+ul.t{margin:.2em 0;padding-left:1.15em}ul.t li{margin:.18em 0}
+ul.t li::marker{color:var(--c)}
+.chips{display:flex;flex-wrap:wrap;gap:calc(var(--u)*.5)}
+.chip{border:1px solid var(--line);background:var(--board);border-radius:999px;padding:.28em .85em;font-size:calc(var(--u)*1.1);cursor:pointer;color:var(--ink2);transition:background .15s,border-color .15s,color .15s;line-height:1.3}
+.chip:hover{border-color:var(--c)}
+.chip.on{background:var(--c);border-color:var(--c);color:var(--board);font-weight:600}
+span.chip{cursor:default}
+.pill{display:inline-block;border-radius:999px;padding:.08em .6em;font:600 .82em/1.45 var(--f-mono);background:var(--ct,var(--tint));color:var(--c)}
+.btn{border:1px solid var(--c);background:var(--c);color:var(--board);border-radius:.55em;padding:.4em 1em;font-weight:700;cursor:pointer;font-size:calc(var(--u)*1.1)}
+.btn.ghost{background:transparent;color:var(--c)}
+.btn:disabled{opacity:.45;cursor:default}
+.callout{border-left:calc(var(--u)*.35) solid var(--c);background:var(--ct,var(--tint));border-radius:0 calc(var(--u)*.6) calc(var(--u)*.6) 0;padding:calc(var(--u)*.8) calc(var(--u)*1.1)}
+.callout.bad{--c:var(--bad);--ct:var(--badt)}.callout.ok{--c:var(--ok);--ct:var(--okt)}.callout.warn{--c:var(--warn);--ct:var(--warnt)}
+.callout b.k{font:700 calc(var(--u)*.9)/1 var(--f-mono);letter-spacing:.1em;text-transform:uppercase;color:var(--c);display:block;margin-bottom:.4em}
+.big{font:800 calc(var(--u)*3.4)/1 var(--f-display);color:var(--c);letter-spacing:-.02em}
+.big small{font-size:.4em;font-weight:600;color:var(--ink3);margin-left:.3em;letter-spacing:0}
+.term{background:var(--term);color:var(--termink);border-radius:calc(var(--u)*.7);padding:calc(var(--u)*.9) calc(var(--u)*5) calc(var(--u)*.9) calc(var(--u)*1.2);font:calc(var(--u)*1.06)/1.55 var(--f-mono);position:relative;white-space:pre-wrap;word-break:break-word;margin:0}
+.term .d{color:var(--termdim)}.term .g{color:#7ee0a1}.term .r{color:#ff8f8f}.term .y{color:#f5c76b}.term .b{color:#8fb6ff}
+.copy{position:absolute;top:calc(var(--u)*.5);right:calc(var(--u)*.5);border:1px solid #3a3f4a;background:#262a33;color:#d7dae2;border-radius:.4em;font:600 calc(var(--u)*.85)/1 var(--f-body);padding:.35em .6em;cursor:pointer}
+.copy.done{background:#1f5b3a;border-color:#2f7a50}
+pre.code{background:var(--code);border-radius:calc(var(--u)*.7);padding:calc(var(--u)*.8) calc(var(--u)*1.1);font:calc(var(--u)*1.0)/1.5 var(--f-mono);margin:0;overflow:auto;white-space:pre}
+pre.code .k{color:var(--s3)}pre.code .s{color:var(--s5)}pre.code .c{color:var(--ink3)}pre.code .n{color:var(--s2)}
+.field{display:flex;flex-direction:column;gap:.25em;font-size:calc(var(--u)*1.0);color:var(--ink3)}
+.field input[type=text]{border:1px solid var(--line);background:var(--board);border-radius:.45em;padding:.35em .6em;font-size:calc(var(--u)*1.2);color:var(--ink)}
+.range{display:grid;grid-template-columns:auto 1fr auto;gap:.8em;align-items:center;font-size:calc(var(--u)*1.1)}
+.range input{accent-color:var(--c);width:100%}
+.range output{font:700 calc(var(--u)*1.15) var(--f-mono);min-width:3.2em;text-align:right;color:var(--c)}
+.stat{display:flex;flex-direction:column;gap:.1em}
+.stat b{font:800 calc(var(--u)*2.2)/1 var(--f-display);color:var(--c)}
+.stat span{font-size:calc(var(--u)*.95);color:var(--ink3)}
+.stats{display:flex;gap:calc(var(--u)*2.2);flex-wrap:wrap}
+svg text{font-family:var(--f-body)}
+.fig{width:100%;height:100%;display:block}
+.toy{font:italic calc(var(--u)*.95)/1.3 var(--f-body);color:var(--ink3)}
+.acc details{border-bottom:1px solid var(--line);padding:.45em 0}
+.acc summary{cursor:pointer;font-weight:600;list-style:none;display:flex;gap:.6em;align-items:baseline}
+.acc summary::before{content:"+";font:700 1em var(--f-mono);color:var(--c);width:1em}
+.acc details[open] summary::before{content:"–"}
+.acc details>div{padding:.35em 0 .2em 1.6em;color:var(--ink2)}
+.check{display:flex;gap:.6em;align-items:flex-start;cursor:pointer;padding:.22em 0}
+.check input{accent-color:var(--c);width:1.05em;height:1.05em;margin-top:.22em;flex:none}
+
+/* ---------- search ---------- */
+.search{position:fixed;inset:0;background:rgba(10,12,16,.45);display:none;align-items:flex-start;justify-content:center;padding-top:10vh;z-index:50}
+.search.on{display:flex}
+.search .box{width:min(680px,92vw);background:var(--board);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);overflow:hidden}
+.search input{width:100%;border:0;border-bottom:1px solid var(--line);background:transparent;padding:16px 18px;font-size:17px;outline:none}
+.search ul{list-style:none;margin:0;padding:6px;max-height:56vh;overflow:auto}
+.search li{padding:9px 12px;border-radius:9px;cursor:pointer;display:grid;grid-template-columns:auto 1fr;gap:2px 10px}
+.search li i{grid-row:span 2;width:10px;height:10px;border-radius:3px;margin-top:6px}
+.search li b{font-weight:600}.search li span{color:var(--ink3);font-size:13.5px}
+.search li.sel,.search li:hover{background:var(--tint)}
+.search .hint{padding:8px 16px;border-top:1px solid var(--line);font-size:12.5px;color:var(--ink3)}
+
+/* ---------- narrow screens: boards become a scrolling page ---------- */
+@media (max-width: 860px), (max-height: 430px){
+  .app{grid-template-columns:1fr}
+  .rail{position:fixed;z-index:40;inset:0 auto 0 0;background:var(--bg);transform:translateX(-100%);transition:transform .25s;width:min(300px,85vw)}
+  .rail.open{transform:none;box-shadow:var(--shadow)}
+  .menu{display:block}
+  .topbar{padding:8px 12px}
+  .crumb{max-width:40%}
+  .stagewrap{display:block;overflow:auto;padding:0 12px 18px}
+  .stage{width:100%;aspect-ratio:auto;container-type:normal}
+  .board{--u:9.6px;position:relative;inset:auto;font-size:15px}
+  .body,.c2,.c3,.c12,.c21,.c13,.c31{grid-template-columns:1fr}
+  .head{flex-direction:column;align-items:flex-start}
+  .head h2{font-size:24px}
+  .board .ctl,#train .ctl,#logic .ctl{grid-template-columns:1fr!important}
+  .range input{min-width:140px}
+  .board pre{max-width:100%}
+}
+
+/* ---------- N21 boards on narrow screens ---------- */
+@media (max-width: 860px), (max-height: 430px){
+  .board .body[style],.cover .hero,.cover .duo,.cover .steps4,#setup .c2,#mask .c12,#train .c12,#compare .c12,#export .flow,#export .c2,#submit .c2,#submit .val,#lora .c12,#passk .c12,#tokens .c12,#maskx .c31,#rows .c12{grid-template-columns:1fr!important}
+  .cover .steps4,#submit .val{grid-template-columns:repeat(2,1fr)!important}
+  #export .flow{grid-template-columns:repeat(2,1fr)!important}
+  #faq .acc{columns:1!important}
+  #lora .mods{grid-template-columns:repeat(4,1fr)!important}
+  #read .list{grid-template-columns:1fr!important}
+  #compare .plan{font-size:13px}
+  #rows .ln,#rows .ctl .chips,#maskx .ctl{flex-wrap:wrap}
+  #rows .pref,#passk .two,#tokens .stats{grid-template-columns:1fr!important}
+  #rows .pref .term{min-height:0}
+  #lora .wfig{height:auto;max-height:280px}
+  .cover .st:not(:last-child)::after{display:none}
+  #export .stg:not(:last-child)::after{display:none}
+}
+</style>
+</head>
+<body>
+<div class="app">
+<aside class="rail" id="rail">
+  <div class="brand">
+    <svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="9" fill="var(--s3)"/><rect x="8" y="8" width="17" height="24" rx="2.5" fill="none" stroke="#fff" stroke-width="2.2" opacity=".75"/><text x="16.5" y="24.5" text-anchor="middle" font-size="10" font-weight="700" fill="#fff" opacity=".85" font-family="sans-serif">W</text><rect x="28" y="8" width="4.5" height="24" rx="1.5" fill="#f0c050"/><rect x="8" y="34" width="17" height="0" fill="none"/><path d="M26.2 20h1.4" stroke="#fff" stroke-width="2"/></svg>
+    <b>LAB 21 · LoRA SFT</b><span>0.6B đã fine-tune vs chính nó</span>
+  </div>
+  <button class="searchbtn" id="openSearch" type="button">⌕ Tìm lệnh, câu hỏi… <kbd>/</kbd></button>
+  <nav class="toc" id="toc"></nav>
+  <div class="railfoot"><button id="theme" type="button">☾ Tối</button><span><kbd>←</kbd> <kbd>→</kbd> chuyển · <kbd>/</kbd> tìm</span></div>
+</aside>
+<section class="view">
+  <div class="topbar">
+    <button class="menu" id="menu" type="button" aria-label="Mục lục">☰</button>
+    <span class="crumb" id="crumb"></span>
+    <div class="prog"><i id="progbar"></i></div>
+    <div class="pager"><button id="prev" type="button" aria-label="Trước">←</button><span id="count"></span><button id="next" type="button" aria-label="Sau">→</button></div>
+  </div>
+  <div class="stagewrap"><div class="stage" id="stage">
+<!-- ======================= BẮT ĐẦU ======================= -->
+<section class="board cover" id="start" data-sec="s3" data-group="Bắt đầu" data-title="Mục tiêu của lab" style="--c:var(--s3);--ct:var(--s3t)">
+  <style>
+    .cover .hero{display:grid;grid-template-columns:1.08fr 1fr;gap:calc(var(--u)*2.6);flex:1;min-height:0;align-items:start}
+    .cover h1{font:800 calc(var(--u)*3.3)/1.08 var(--f-display);letter-spacing:-.02em;margin:calc(var(--u)*.6) 0 calc(var(--u)*1.1)}
+    .cover h1 em{font-style:normal;color:var(--s3)}
+    .cover .one{font-size:calc(var(--u)*1.42);line-height:1.45;color:var(--ink2);margin:0 0 calc(var(--u)*1.2)}
+    .cover .one b{color:var(--ink)}
+    .cover .win{border-radius:calc(var(--u)*.8);background:var(--s4t);padding:calc(var(--u)*1) calc(var(--u)*1.3);border-left:calc(var(--u)*.35) solid var(--s4)}
+    .cover .win b.k{font:700 calc(var(--u)*.9)/1 var(--f-mono);letter-spacing:.12em;text-transform:uppercase;color:var(--s4);display:block;margin-bottom:.5em}
+    .cover .win p{margin:0;font-size:calc(var(--u)*1.25);line-height:1.45}
+    .cover .duo{display:flex;flex-direction:column;gap:calc(var(--u)*1)}
+    .cover .tools{display:flex;flex-wrap:wrap;gap:.35em;margin-top:.2em}
+    .cover .tools code{font-size:calc(var(--u)*.92)}
+    .cover .meta{font-size:calc(var(--u)*1.05);color:var(--ink2);line-height:1.45}
+    .cover .ct{border:1px solid var(--line);border-radius:calc(var(--u)*.8);padding:calc(var(--u)*.9) calc(var(--u)*1.2);background:var(--board);display:grid;grid-template-columns:auto 1fr;gap:calc(var(--u)*.3) calc(var(--u)*1.1);align-items:start}
+    .cover .ct .tag{grid-row:span 4;display:grid;place-items:center;width:calc(var(--u)*3.6);height:calc(var(--u)*3.6);border-radius:calc(var(--u)*.7);font:800 calc(var(--u)*1.9)/1 var(--f-display);background:var(--tc);color:var(--cc)}
+    .cover .ct h3{margin:0;font:700 calc(var(--u)*1.6)/1.2 var(--f-display)}
+    .cover .ct h3 small{font:600 calc(var(--u)*.9)/1 var(--f-mono);color:var(--ink3);margin-left:.5em;letter-spacing:.04em}
+    .cover .ct p{margin:0;font-size:calc(var(--u)*1.2);color:var(--ink2);line-height:1.4}
+    .cover .ct .flowln{display:flex;flex-wrap:wrap;gap:.35em;align-items:center;font-size:calc(var(--u)*1.08)}
+    .cover .ct .flowln span{background:var(--tint);border-radius:.4em;padding:.15em .55em;color:var(--ink)}
+    .cover .ct .flowln span.g{background:var(--tc);color:var(--cc);font-weight:700}
+    .cover .ct .flowln i{font-style:normal;color:var(--ink3)}
+    .cover .steps4{display:grid;grid-template-columns:repeat(4,1fr);gap:calc(var(--u)*.9);margin-top:calc(var(--u)*1.2)}
+    .cover .st{position:relative;border-radius:calc(var(--u)*.8);padding:calc(var(--u)*1.1) calc(var(--u)*1.2);background:var(--pt);border:1px solid transparent;cursor:pointer;transition:border-color .15s,transform .15s}
+    .cover .st:hover{border-color:var(--pc);transform:translateY(calc(var(--u)*-.15))}
+    .cover .st b{display:flex;justify-content:space-between;font:700 calc(var(--u)*.95)/1 var(--f-mono);letter-spacing:.1em;text-transform:uppercase;color:var(--pc);margin-bottom:.45em}
+    .cover .st span{display:block;font:700 calc(var(--u)*1.6)/1.15 var(--f-display)}
+    .cover .st small{display:block;margin-top:.35em;color:var(--ink2);font-size:calc(var(--u)*1.1);line-height:1.35}
+    .cover .st:not(:last-child)::after{content:"→";position:absolute;right:calc(var(--u)*-.85);top:50%;transform:translateY(-50%);font:700 calc(var(--u)*1.3)/1 var(--f-body);color:var(--ink3);z-index:1}
+  </style>
+  <div class="hero">
+    <div>
+      <div class="lbl">LAB 21 · Track 3 · Post-training I · nhóm 1–3 người</div>
+      <h1>Model 0.6B đã fine-tune có thắng được <em>chính nó</em> khi dùng prompt tốt nhất?</h1>
+      <p class="one"><b>Train một LoRA adapter nhỏ trên <code>Qwen/Qwen3-0.6B</code> từ trajectory N19, rồi đo nó với base model trên cùng bộ dev task.</b> Kết quả nào cũng được, miễn đo trung thực.</p>
+      <div class="win"><b class="k">“Thắng” nghĩa là gì</b><p>Adapted có <b>pass^k</b> cao hơn base trên <b>cùng dev task IDs</b>, cùng k, khi base được dùng <b>prompt tốt nhất của nó</b> (zero, few hoặc many-shot). Kèm hai câu hỏi phụ: tốn bao nhiêu token cho mỗi task giải được, và contract không train có bị hỏng không.</p></div>
+    </div>
+    <div class="duo">
+      <span class="lbl" style="margin:0">Hai contract của “Trợ lý Vận hành” LogiX-VN (công ty hư cấu)</span>
+      <div class="ct" style="--tc:var(--s8t);--cc:var(--s8)">
+        <span class="tag">A</span>
+        <h3>tool-call JSON <small>train cái này</small></h3>
+        <p>Gọi 6 tool theo 5 luật vận hành (ví dụ: luôn <code>get_shipment</code> trước khi đổi xe; hàng lạnh chỉ đi xe reefer).</p>
+        <div class="tools"><code>get_shipment</code><code>find_vehicles</code><code>assign_vehicle</code><code>update_status</code><code>notify_customer</code><code>create_ticket</code></div>
+        <div class="flowln"><span>yêu cầu</span><i>→</i><span>tool call</span><i>→</i><span>SQLite thật</span><i>→</i><span class="g">chấm state cuối</span></div>
+      </div>
+      <div class="ct" style="--tc:var(--s4t);--cc:var(--s4)">
+        <span class="tag">B</span>
+        <h3>text-to-SQL <small>regression check</small></h3>
+        <p>Viết một câu <code>SELECT</code> SQLite trong khối <code>```sql</code>. Không train, chỉ đo xem adapter có làm hỏng nó không.</p>
+        <div class="flowln"><span>câu hỏi</span><i>→</i><span>SELECT</span><i>→</i><span>chạy SQL</span><i>→</i><span class="g">so tập kết quả</span></div>
+      </div>
+      <p class="meta" style="margin:0">Model <code>Qwen/Qwen3-0.6B</code> (Apache-2.0) · dữ liệu: trajectory LogiX-VN từ N19, toàn bộ là synthetic · 840 task, đã tách train / dev.</p>
+    </div>
+  </div>
+  <div class="steps4">
+    <div class="st" data-go="mask" style="--pc:var(--s5);--pt:var(--s5t)"><b>① <em style="font-style:normal">15′</em></b><span>Mask audit</span><small>In ra token nào mang loss, trước khi train.</small></div>
+    <div class="st" data-go="train" style="--pc:var(--s8);--pt:var(--s8t)"><b>② <em style="font-style:normal">45′</em></b><span>Data + train</span><small>LoRA r=16 trên 0.6B, một cấu hình cố định.</small></div>
+    <div class="st" data-go="compare" style="--pc:var(--s4);--pt:var(--s4t)"><b>③ <em style="font-style:normal">25′</em></b><span>So sánh</span><small>Base prompt tốt nhất vs adapted, cùng dev IDs.</small></div>
+    <div class="st" data-go="export" style="--pc:var(--s0);--pt:var(--s0t)"><b>④ <em style="font-style:normal">20′</em></b><span>Export</span><small>GGUF → llama-server → chạy lại dev.</small></div>
+  </div>
+  <div class="foot"><span>105 phút trong buổi (11:00–12:45) · nộp bản đầu 12:45–13:00 · hạn chót 23h59 (GMT+7) · <kbd>→</kbd> đi tiếp · <kbd>D</kbd> sáng/tối · <kbd>/</kbd> tìm</span><button class="next" data-go="setup">Chuẩn bị →</button></div>
+</section>
+
+<section class="board" id="setup" data-sec="s7" data-group="Bắt đầu" data-title="Chuẩn bị (trước buổi)" style="--c:var(--s7);--ct:var(--s7t)">
+  <style>
+    #setup .mach{display:grid;grid-template-columns:auto repeat(4,1fr);gap:calc(var(--u)*.4);font-size:calc(var(--u)*1.2);align-items:stretch}
+    #setup .mach>div{border-radius:calc(var(--u)*.45);padding:calc(var(--u)*.75) calc(var(--u)*.6);background:var(--tint);display:flex;align-items:center;justify-content:center;text-align:center;line-height:1.3}
+    #setup .mach .h{background:transparent;font:700 calc(var(--u)*.9)/1.2 var(--f-mono);color:var(--ink3);letter-spacing:.04em}
+    #setup .mach .m{justify-content:flex-start;text-align:left;font-weight:700;background:transparent}
+    #setup .mach .y{background:var(--okt);color:var(--ok);font-weight:700}
+    #setup .mach .r{background:var(--warnt);color:var(--warn);font-weight:600}
+  </style>
+  <div class="head"><div><div class="kick"><b>0</b>Bắt đầu</div><h2>Trước buổi: clone, cài, chạy test</h2><p class="lede">Một lệnh cài, một lệnh test. 43 test chạy không cần GPU: xanh hết là repo sẵn sàng.</p></div></div>
+  <div class="body" style="grid-template-rows:auto 1fr;gap:calc(var(--u)*1.4)">
+    <pre class="term">git clone https://github.com/VinUni-AI20k/K5-L34-Track3-Day21-LoRA-SFT-Lab-Student.git &amp;&amp; cd K5-L34-Track3-Day21-LoRA-SFT-Lab-Student
+pip install -r requirements.txt          <span class="d"># Colab: mở notebooks/Lab21_colab.ipynb, Runtime → T4 GPU</span>
+python -m pytest -q tests                 <span class="d"># 43 test, không cần GPU</span></pre>
+    <div class="c2" style="display:grid;gap:calc(var(--u)*1.8);min-height:0">
+      <div class="col">
+        <div class="callout"><b class="k">Colab</b>Mở <code>notebooks/Lab21_colab.ipynb</code>, chọn Runtime → Change runtime type → <b>T4 GPU</b>. Mỗi ô là một bước của README. Đọc output trước khi chạy ô sau.</div>
+        <div class="callout ok"><b class="k">Script là starter, không phải luật</b>Bốn file trong <code>steps/</code> là một cách làm. Bạn được viết lại bằng TRL, Unsloth hay code của mình, miễn nộp đủ bốn thứ và đo trung thực.</div>
+        <div class="card tint">
+          <span class="lbl">Repo có gì</span>
+          <p style="line-height:1.55;font-size:calc(var(--u)*1.1)"><code>logix/</code> thế giới LogiX: SQLite, 6 tool, task, checker · <code>labkit/</code> prompt, data + mask, train, evaluate, export · <code>steps/</code> bốn bước · <code>data/</code> 840 task + pool trajectory N19 · <code>verify.py</code> kiểm deliverable</p>
+        </div>
+      </div>
+      <div class="col">
+        <span class="lbl">Máy nào chạy được bước nào (theo README)</span>
+        <div class="mach">
+          <div class="h"></div><div class="h">① mask</div><div class="h">② train</div><div class="h">③ so sánh</div><div class="h">④ export</div>
+          <div class="m">Colab T4 (miễn phí)</div><div class="y">✓</div><div class="y">✓</div><div class="y">✓</div><div class="y">✓</div>
+          <div class="m">Mac (MPS)</div><div class="y">✓</div><div class="r">recorded</div><div class="y">✓</div><div class="y">✓</div>
+          <div class="m">Chỉ CPU</div><div class="y">✓</div><div class="r">recorded</div><div class="y">✓</div><div class="y">✓</div>
+        </div>
+        <p style="margin:0;font-size:calc(var(--u)*1.12);color:var(--ink2);line-height:1.45">Colab T4 miễn phí là đủ cho cả bốn bước. Mac và CPU chạy được bước ①, ③, ④; train trên CPU rất chậm (≈ 5 giây/dòng). Không train được: dùng <b>adapter tham chiếu của GV</b> và ghi nhãn <code>recorded</code> ở bước ③.</p>
+      </div>
+    </div>
+  </div>
+  <div class="foot"><span>Pin đã kiểm tra: transformers 5.26.0 · peft 0.22.0 · trl 1.19.0 · llama.cpp b12977.</span><button class="next" data-go="mask">Bước ① →</button></div>
+</section>
+
+<!-- ① MASK AUDIT -->
+<section class="board" id="mask" data-sec="s5" data-group="① Mask audit" data-title="Mask audit (15′)" style="--c:var(--s5);--ct:var(--s5t)">
+  <style>
+    #mask .three{display:flex;flex-direction:column;gap:calc(var(--u)*1)}
+    #mask .three .q{display:grid;grid-template-columns:auto 1fr;gap:calc(var(--u)*1);align-items:start}
+    #mask .three .q i{font-style:normal;display:grid;place-items:center;width:calc(var(--u)*3);height:calc(var(--u)*3);border-radius:calc(var(--u)*.7);background:var(--ct);color:var(--c);font:800 calc(var(--u)*1.4)/1 var(--f-display)}
+    #mask .three .q b{display:block;font:700 calc(var(--u)*1.5)/1.25 var(--f-display)}
+    #mask .three .q span{display:block;margin-top:.2em;font-size:calc(var(--u)*1.2);color:var(--ink2);line-height:1.42}
+    #mask .bars{display:flex;flex-direction:column;gap:calc(var(--u)*.55)}
+    #mask .bar{display:grid;grid-template-columns:1fr;gap:calc(var(--u)*.2)}
+    #mask .bar .tr{height:calc(var(--u)*1.3);border-radius:calc(var(--u)*.35);background:var(--tint2);position:relative;overflow:hidden}
+    #mask .bar .tr i{position:absolute;right:0;top:0;bottom:0;border-radius:calc(var(--u)*.35)}
+    #mask .bar span{font-size:calc(var(--u)*1.12);color:var(--ink2)}
+    #mask .bar span b{color:var(--ink)}
+  </style>
+  <div class="head"><div><div class="kick"><b>1</b>Bước ① · 15 phút</div><h2>In ra token nào mang loss, trước khi train</h2><p class="lede">Giống chấm bài: chỉ chấm phần học sinh viết, không chấm đề bài. Loss chỉ nên rơi vào phần model phải tự viết. Script tô xanh phần đó, xám là context.</p></div></div>
+  <div class="body" style="grid-template-rows:auto 1fr;gap:calc(var(--u)*1.4)">
+    <pre class="term">python steps/1_mask_audit.py              <span class="d"># một dòng tool-call; xanh = tính loss, xám = context</span>
+python steps/1_mask_audit.py --mode everything</pre>
+   <div class="c2" style="display:grid;gap:calc(var(--u)*1.8);min-height:0">
+    <div class="col">
+      <div class="card">
+        <span class="lbl">Một dòng tool-call thật · tokenizer Qwen3-0.6B</span>
+        <div class="bars">
+          <div class="bar"><div class="tr"><i style="width:3.1%;background:var(--ok)"></i></div><span><b>37</b> / 1,194 token (3.1%) · <code>decision</code> (lab dùng)</span></div>
+          <div class="bar"><div class="tr"><i style="width:8.9%;background:var(--s8)"></i></div><span><b>106</b> / 1,194 token (8.9%) · mọi lượt assistant</span></div>
+          <div class="bar"><div class="tr"><i style="width:100%;background:var(--bad)"></i></div><span><b>1,194</b> / 1,194 token · <code>everything</code> (lỗi kinh điển)</span></div>
+        </div>
+      </div>
+      <div class="callout"><b class="k">Nộp</b><code>submission/mask_audit.md</code> do script sinh ra. Viết thêm 3–5 câu nhận xét vào cuối file, rồi xoá dòng <code>&lt;!-- auto --&gt;</code>.</div>
+    </div>
+    <div class="col">
+      <span class="lbl">Ba điều cần thấy trong output</span>
+      <div class="three">
+        <div class="q"><i>1</i><div><b>Loss chỉ rơi vào quyết định cuối của dòng</b><span>Một <code>&lt;tool_call&gt;…&lt;/tool_call&gt;&lt;|im_end|&gt;</code>, khoảng 1–5% số token (3.1% ở row mẫu).</span></div></div>
+        <div class="q"><i>2</i><div><b>Tool result không bao giờ mang loss</b><span>Đó là lời của thế giới, không phải của model. Train lên nó là dạy model tự bịa observation.</span></div></div>
+        <div class="q"><i>3</i><div><b>Prompt lúc inference là prefix của text lúc train</b><span>Script <code>assert</code> điều này. Lệch prefix thì adapter học một thứ mà lúc chạy không bao giờ gặp.</span></div></div>
+      </div>
+    </div>
+   </div>
+  </div>
+  <div class="foot"><span>Mode <code>everything</code> chỉ để nhìn, không dùng để train.</span><button class="next" data-go="maskx">Hiểu thêm: xem từng token →</button></div>
+</section>
+
+<section class="board" id="maskx" data-sec="s5" data-group="① Mask audit" data-title="Hiểu thêm · Mask từng token" style="--c:var(--s5);--ct:var(--s5t)">
+  <style>
+    #maskx .ctl{display:flex;gap:calc(var(--u)*.5);flex-wrap:wrap;align-items:center}
+    #maskx .flow{flex:1;min-height:0;overflow:auto;border:1px solid var(--line);border-radius:calc(var(--u)*.7);padding:calc(var(--u)*.8) calc(var(--u)*.9);background:var(--board);display:flex;flex-wrap:wrap;gap:calc(var(--u)*.3);align-content:flex-start}
+    #maskx .tk{font:calc(var(--u)*.96)/1.3 var(--f-mono);padding:.1em .38em;border-radius:.3em;background:var(--tint2);color:var(--ink3);white-space:pre;cursor:pointer;transition:background .2s,color .2s}
+    #maskx .tk.sp{font-weight:700}
+    #maskx .tk.br{flex-basis:100%;height:0;padding:0;background:none}
+    #maskx .tk.col{white-space:normal;font-style:italic;background:var(--tint);border:1px dashed var(--line);font-family:var(--f-body)}
+    #maskx .tk.on{background:var(--ok);color:var(--board)}
+    #maskx .tk.on.trl{background:var(--bad);color:var(--board)}
+    #maskx .tk.trl:not(.on){box-shadow:inset 0 -2px 0 var(--bad)}
+    #maskx .tk.hl{outline:2px solid var(--ink);outline-offset:1px}
+    #maskx .cnt b{display:block;font:800 calc(var(--u)*3)/1 var(--f-display);color:var(--c)}
+    #maskx .cnt span{font-size:calc(var(--u)*1.05);color:var(--ink2)}
+    #maskx .leg{display:flex;flex-direction:column;gap:calc(var(--u)*.35);font-size:calc(var(--u)*1.0)}
+    #maskx .leg i{display:inline-block;width:1.1em;height:1.1em;border-radius:.25em;vertical-align:-.18em;margin-right:.5em}
+  </style>
+  <div class="head"><div><div class="kick"><b>A</b>Hiểu thêm · không bắt buộc</div><h2>Ba cách đặt mask trên cùng một dòng</h2><p class="lede">Dòng thật của task <code>A-0002</code> (đổi xe cho lô LX-0260), quyết định 3/4. Bấm một mode, rồi bấm một mảnh text để xem nó là gì.</p></div></div>
+  <div class="body c31">
+    <div class="col">
+      <div class="ctl" id="mxModes"></div>
+      <div class="flow" id="mxFlow" aria-live="polite"></div>
+    </div>
+    <div class="col">
+      <div class="cnt"><b id="mxN"></b><span id="mxPct"></span></div>
+      <div class="card tint" id="mxWhy" style="font-size:calc(var(--u)*1.08);line-height:1.45"></div>
+      <div class="card small" id="mxPiece" style="min-height:calc(var(--u)*5.5)"><span class="lbl">Mảnh đang chọn</span><span class="muted">Bấm một chip bên trái.</span></div>
+      <div class="leg">
+        <span><i style="background:var(--ok)"></i>được tính loss</span>
+        <span><i style="background:var(--tint2)"></i>context, chỉ để đọc</span>
+        <span><i style="background:var(--bad)"></i>tool result bị tính loss: sai</span>
+      </div>
+    </div>
+  </div>
+  <div class="foot"><span>Mỗi chip là một mảnh text cho dễ nhìn, không phải đúng một token; luật và schema được thu gọn. Số token đếm bằng tokenizer Qwen3-0.6B.</span><button class="next" data-go="train">Bước ② →</button></div>
+</section>
+
+<!-- ② DATA + TRAIN -->
+<section class="board" id="train" data-sec="s8" data-group="② Data + train" data-title="Data + train (45′)" style="--c:var(--s8);--ct:var(--s8t)">
+  <style>
+    #train .fun{display:flex;flex-direction:column;gap:calc(var(--u)*.5)}
+    #train .fun .r{display:grid;grid-template-columns:calc(var(--u)*13) 1fr;gap:calc(var(--u)*.8);align-items:center;font-size:calc(var(--u)*1.12)}
+    #train .fun .r .bx{height:calc(var(--u)*2.1);border-radius:calc(var(--u)*.4);background:var(--fc);display:flex;align-items:center;padding:0 .7em;color:var(--board);font:700 calc(var(--u)*1.15)/1 var(--f-display)}
+    #train .fun .r span{color:var(--ink2);text-align:right}
+    #train .split{display:grid;grid-template-columns:auto 1fr;gap:calc(var(--u)*.4) calc(var(--u)*.8);align-items:center;font-size:calc(var(--u)*1.08)}
+    #train .split .sb{display:flex;height:calc(var(--u)*1.7);border-radius:calc(var(--u)*.35);overflow:hidden;font:700 calc(var(--u)*.85)/1 var(--f-mono);color:var(--board)}
+    #train .split .sb i{font-style:normal;display:flex;align-items:center;justify-content:center}
+    #train .cfg{display:flex;flex-wrap:wrap;gap:calc(var(--u)*.4)}
+  </style>
+  <div class="head"><div><div class="kick"><b>2</b>Bước ② · 45 phút</div><h2>Từ trajectory N19 thành dòng SFT, rồi train một lần</h2><p class="lede">Bốn việc theo thứ tự: lọc theo verdict của checker → khử trùng → <b>mỗi quyết định một dòng</b> → tách theo <code>task_id</code>. Script <code>assert</code> rằng task dev không bao giờ vào train.</p></div></div>
+  <div class="body" style="grid-template-rows:auto 1fr;gap:calc(var(--u)*1.3)">
+    <pre class="term">python steps/2_train.py --smoke           <span class="d"># 32 dòng, 1–2 phút: kiểm tra pipeline trước</span>
+python steps/2_train.py                   <span class="d"># contract A, LoRA r=16 α=32 all-linear, lr 2e-4, 1 epoch</span></pre>
+   <div class="c12" style="display:grid;gap:calc(var(--u)*1.8);min-height:0">
+    <div class="col">
+      <span class="lbl">Phễu dữ liệu (đếm từ <code>data/</code>)</span>
+      <div class="fun">
+        <div class="r"><span>pool N19</span><div class="bx" style="--fc:var(--s0);width:100%">1,058 trajectory</div></div>
+        <div class="r"><span>checker PASS</span><div class="bx" style="--fc:var(--ok);width:73.9%">782</div></div>
+        <div class="r"><span>sau dedupe</span><div class="bx" style="--fc:var(--ok);width:68.7%">727</div></div>
+        <div class="r"><span>mỗi quyết định 1 dòng</span><div style="font:700 calc(var(--u)*1.2)/1.3 var(--f-display)">1,040 dòng tool-call + 367 dòng SQL</div></div>
+      </div>
+      <span class="lbl" style="margin-top:calc(var(--u)*.5)">Tách theo task, không theo dòng</span>
+      <div class="split">
+        <span>tool · 420 task</span><div class="sb"><i style="flex:360;background:var(--s0)">train 360</i><i style="flex:60;background:var(--s4)">dev 60</i></div>
+        <span>sql · 420 task</span><div class="sb"><i style="flex:360;background:var(--s0)">train 360</i><i style="flex:60;background:var(--s4)">dev 60</i></div>
+      </div>
+      <p class="small muted" style="margin:0">dev = task IDs của N20 · pool N19 chỉ chứa task của train.</p>
+    </div>
+    <div class="col">
+      <div class="cfg"><span class="pill">r = 16</span><span class="pill">α = 32</span><span class="pill">all-linear</span><span class="pill">lr 2e-4</span><span class="pill">1 epoch</span><span class="pill">batch hiệu dụng 8</span><span class="pill">10,092,544 tham số train = 1.67%</span></div>
+      <div class="callout warn"><b class="k">Đừng chọn adapter theo loss</b>Một cấu hình cố định. Loss giảm không có nghĩa là model làm đúng task. Bước ③ mới trả lời câu đó.</div>
+      <div class="callout"><b class="k">Hết giờ hoặc không có GPU?</b>Dùng adapter tham chiếu của GV và ghi nhãn <code>recorded</code> ở bước ③. Nói rõ trong REPORT thì không bị trừ.</div>
+    </div>
+   </div>
+  </div>
+  <div class="foot"><span>Kết quả: <code>adapters/n21-lora</code> (smoke: <code>adapters/n21-lora-smoke</code>).</span><button class="next" data-go="rows">Hiểu thêm →</button></div>
+</section>
+
+<section class="board" id="rows" data-sec="s8" data-group="② Data + train" data-title="Hiểu thêm · Mỗi quyết định một dòng" style="--c:var(--s8);--ct:var(--s8t)">
+  <style>
+    #rows .ctl{display:flex;flex-wrap:wrap;gap:calc(var(--u)*.5);align-items:center}
+    #rows .traj{display:flex;flex-direction:column;gap:calc(var(--u)*.4)}
+    #rows .ln{display:flex;gap:calc(var(--u)*.35);align-items:center;font-size:calc(var(--u)*1.1)}
+    #rows .ln>b{font:600 calc(var(--u)*.95)/1 var(--f-mono);color:var(--ink3);width:calc(var(--u)*5.6);flex:none}
+    #rows .bk{border-radius:calc(var(--u)*.4);padding:.38em .65em;background:var(--tint2);color:var(--ink2);font:calc(var(--u)*1.02)/1.1 var(--f-mono);white-space:nowrap;cursor:pointer;border:2px solid transparent}
+    #rows .bk.ctx{font-family:var(--f-body)}
+    #rows .bk.tool{background:var(--badt);color:var(--bad)}
+    #rows .bk.sup{background:var(--ok);color:var(--board);font-weight:700}
+    #rows .bk.bad{border-color:var(--bad)}
+    #rows .bk.good{border-color:var(--ok)}
+    #rows .bk.sel{outline:2px solid var(--ink);outline-offset:1px}
+    #rows .pref{display:grid;grid-template-columns:1fr 1fr;gap:calc(var(--u)*.8)}
+    #rows .pref .term{font-size:calc(var(--u)*1.12);min-height:calc(var(--u)*8.6)}
+    #rows .pref .lbl{margin-bottom:.4em}
+    #rows .verdict{font:700 calc(var(--u)*1.3)/1.3 var(--f-display)}
+  </style>
+  <div class="head"><div><div class="kick"><b>D</b>Hiểu thêm · không bắt buộc</div><h2>Vì sao không train cả trajectory trong một dòng</h2><p class="lede">Template Qwen3 viết lượt assistant <b>cuối</b> kèm một khối <code>&lt;think&gt;&lt;/think&gt;</code> rỗng, các lượt trước thì không. Lúc inference, mọi quyết định đều là lượt cuối. Chọn cách cắt dòng, rồi bấm từng quyết định.</p></div></div>
+  <div class="body" style="grid-template-rows:auto auto auto auto;gap:calc(var(--u)*.85);align-content:start">
+    <div class="ctl"><span class="small muted">Cách cắt:</span><span id="rwMode" class="chips"></span><span class="verdict" id="rwScore" style="margin-left:auto"></span></div>
+    <div class="traj" id="rwTraj"></div>
+    <div class="pref">
+      <div><span class="lbl">Lúc inference, model thấy ngay trước nó</span><pre class="term nocopy" id="rwInf"></pre></div>
+      <div><span class="lbl">Lúc train, ngay trước nó là</span><pre class="term nocopy" id="rwTrn"></pre></div>
+    </div>
+    <div class="callout warn"><b class="k">Hệ quả</b>Model học viết tool call ngay sau <code>assistant↵</code>, nhưng lúc chạy nó luôn đứng sau khối think rỗng. Không có lỗi nào báo ra. Vì vậy <code>labkit/data.py</code> cắt mỗi quyết định thành một dòng: 727 trajectory → 1,040 dòng tool-call + 367 dòng SQL.</div>
+  </div>
+  <div class="foot"><span id="rwNote">Đo trên Qwen3-0.6B bằng <code>data.position_check</code>: trajectory 4 quyết định render một lần → 3 trong 4 lượt lệch prefix.</span><button class="next" data-go="lora">Tiếp →</button></div>
+</section>
+
+<section class="board" id="lora" data-sec="s8" data-group="② Data + train" data-title="Hiểu thêm · LoRA train bao nhiêu tham số" style="--c:var(--s8);--ct:var(--s8t)">
+  <style>
+    #lora .mods{display:grid;grid-template-columns:repeat(7,1fr);gap:calc(var(--u)*.4)}
+    #lora .mod{border:1px solid var(--line);border-radius:calc(var(--u)*.55);padding:calc(var(--u)*.6) calc(var(--u)*.4);text-align:center;cursor:pointer;background:var(--board);transition:background .15s,border-color .15s;font-size:calc(var(--u)*1.05)}
+    #lora .mod b{display:block;font:700 calc(var(--u)*1.3)/1.2 var(--f-mono)}
+    #lora .mod span{display:block;color:var(--ink3);font-size:.88em}
+    #lora .mod em{display:block;font:700 calc(var(--u)*1.1)/1.3 var(--f-mono);font-style:normal;color:var(--c);margin-top:.2em}
+    #lora .mod.on{background:var(--ct);border-color:var(--c)}
+    #lora .mod:not(.on) em{color:var(--ink3);text-decoration:line-through}
+    #lora .ctl{display:flex;flex-wrap:wrap;gap:calc(var(--u)*.5);align-items:center}
+    #lora .wfig{width:100%;height:100%;min-height:0}
+    #lora .sum{display:flex;flex-direction:column;gap:calc(var(--u)*.5)}
+    #lora .sum .big{font-size:calc(var(--u)*3)}
+    #lora .ar{font:calc(var(--u)*1.05)/1.55 var(--f-mono);color:var(--ink2)}
+  </style>
+  <div class="head"><div><div class="kick"><b>B</b>Hiểu thêm · không bắt buộc</div><h2>Đóng băng W, chỉ train hai ma trận mỏng B và A</h2><p class="lede">Như dán giấy nhớ lên sách đã in: sách (W) giữ nguyên, bạn chỉ viết vài ghi chú (B·A). Mỗi layer thêm r·(d<sub>in</sub> + d<sub>out</sub>) tham số. Chọn r và các layer được gắn LoRA.</p></div></div>
+  <div class="body" style="grid-template-rows:auto auto 1fr;gap:calc(var(--u)*1)">
+    <div class="ctl"><span class="small muted">rank r:</span><span id="lrR" class="chips"></span><span class="small muted" style="margin-left:calc(var(--u)*1)">gắn vào:</span><span id="lrPre" class="chips"></span></div>
+    <div class="mods" id="lrMods"></div>
+    <div class="c12" style="display:grid;gap:calc(var(--u)*1.6);min-height:0">
+      <svg class="wfig" id="lrFig" viewBox="0 0 420 210" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Ma trận W đóng băng và hai ma trận B, A của LoRA"></svg>
+      <div class="sum">
+        <span class="lbl" style="margin:0">Tham số train · Qwen3-0.6B, 28 layer</span>
+        <div class="big" id="lrTot"></div>
+        <div class="ar" id="lrAr"></div>
+        <div class="callout" id="lrNote" style="font-size:calc(var(--u)*1.05)"></div>
+      </div>
+    </div>
+  </div>
+  <div class="foot"><span>Shape từ <code>config.json</code>: hidden 1,024 · q ra 2,048 · k/v ra 1,024 · o vào 2,048 · MLP 3,072 · 28 layer. Lab dùng r=16, all-linear.</span><button class="next" data-go="compare">Bước ③ →</button></div>
+</section>
+
+<!-- ③ SO SÁNH -->
+<section class="board" id="compare" data-sec="s4" data-group="③ So sánh" data-title="So sánh (25′)" style="--c:var(--s4);--ct:var(--s4t)">
+  <style>
+    #compare .plan{width:100%;border-collapse:separate;border-spacing:0 calc(var(--u)*.3);font-size:calc(var(--u)*1.12)}
+    #compare .plan td,#compare .plan code{white-space:nowrap}
+    #compare .plan th{padding:calc(var(--u)*.45) calc(var(--u)*.7);text-align:left}
+    #compare .plan code{white-space:nowrap}
+    #compare .plan th{font:700 calc(var(--u)*.85)/1 var(--f-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--ink3)}
+    #compare .plan td{background:var(--tint)}
+    #compare .plan td:first-child{border-radius:calc(var(--u)*.4) 0 0 calc(var(--u)*.4)}
+    #compare .plan td:last-child{border-radius:0 calc(var(--u)*.4) calc(var(--u)*.4) 0;color:var(--ink2)}
+    #compare .plan tr.ad td{background:var(--ct)}
+    #compare .plan tr.sep td{background:transparent;padding:calc(var(--u)*.15)}
+    #compare .defs{display:grid;grid-template-columns:auto 1fr;gap:calc(var(--u)*.6) calc(var(--u)*1);font-size:calc(var(--u)*1.15);line-height:1.4;align-items:baseline}
+    #compare .defs b{font-family:var(--f-display);white-space:nowrap}
+  </style>
+  <div class="head"><div><div class="kick"><b>3</b>Bước ③ · 25 phút</div><h2>Base dùng prompt tốt nhất vs adapted, trên cùng dev task IDs</h2><p class="lede">Một trận công bằng: cùng model 0.6B, cùng task, cùng k. Base được thử mọi prompt và giữ cái tốt nhất. Adapted chạy prompt zero: ví dụ đã nằm trong weights, luật và schema vẫn ở trong prompt vì đó là contract.</p></div></div>
+  <div class="body" style="grid-template-rows:auto 1fr;gap:calc(var(--u)*1.3)">
+    <pre class="term">python steps/3_compare.py --adapter adapters/n21-lora              <span class="d"># thêm --limit 20 nếu máy chậm</span>
+python steps/3_compare.py --adapter &lt;adapter của GV&gt; --label recorded</pre>
+   <div class="c12" style="display:grid;gap:calc(var(--u)*1.8);min-height:0">
+    <div class="col">
+      <table class="plan">
+        <tr><th>contract</th><th>run</th><th>prompt</th><th>để làm gì</th></tr>
+        <tr><td>A · tool</td><td>base</td><td><code>zero</code></td><td rowspan="1">ứng viên baseline</td></tr>
+        <tr><td>A · tool</td><td>base</td><td><code>few</code> (4 ví dụ)</td><td>ứng viên baseline</td></tr>
+        <tr><td>A · tool</td><td>base</td><td><code>many</code> (12 ví dụ)</td><td>tuỳ chọn: thêm <code>--many</code></td></tr>
+        <tr class="ad"><td>A · tool</td><td><b>adapted</b></td><td><code>zero</code></td><td><b>so với base tốt nhất</b></td></tr>
+        <tr class="sep"><td colspan="4"></td></tr>
+        <tr><td>B · sql</td><td>base</td><td><code>few</code></td><td>regression check</td></tr>
+        <tr class="ad"><td>B · sql</td><td><b>adapted</b></td><td><code>few</code></td><td>cùng prompt, chỉ khác adapter</td></tr>
+      </table>
+    </div>
+    <div class="col">
+      <span class="lbl">Bốn con số trong bảng của bạn</span>
+      <div class="defs">
+        <b>pass^k</b><span>Mỗi task chạy k = 3 lượt. Tỉ lệ task mà <b>cả k lượt</b> đều PASS (τ-bench). Đo độ tin cậy, không phải may mắn. <a href="#passk" data-go="passk">Vì sao →</a></span>
+        <b>token / task giải được</b><span>Mọi token đã tiêu (prompt + output, <b>tính cả lượt hỏng</b>) chia số lượt PASS. <a href="#tokens" data-go="tokens">Ví dụ →</a></span>
+        <b>regression</b><span>Contract B trước và sau adapter. Adapter có làm hỏng thứ không được train không?</span>
+        <b>live / recorded</b><span>Run do nhóm chạy hay adapter tham chiếu của GV. Mỗi run phải có nhãn.</span>
+      </div>
+      <div class="callout"><b class="k">Kết quả</b><code>results/*.json</code> · <code>results/compare.json</code> · <code>results/summary.md</code>. Script <code>assert</code> base và adapted được chấm trên cùng task IDs: đừng đổi <code>--limit</code> giữa các run.</div>
+    </div>
+   </div>
+  </div>
+  <div class="foot"><span>Tool contract được chấm end to end: tool call chạy thật trên bản sao database, checker đọc state cuối.</span><button class="next" data-go="passk">Hiểu thêm →</button></div>
+</section>
+
+<section class="board" id="passk" data-sec="s4" data-group="③ So sánh" data-title="Hiểu thêm · pass@k vs pass^k" style="--c:var(--s4);--ct:var(--s4t)">
+  <style>
+    #passk .ctl{display:flex;flex-direction:column;gap:calc(var(--u)*.8)}
+    #passk .range{grid-template-columns:calc(var(--u)*13) 1fr calc(var(--u)*4.5)}
+    #passk .two{display:grid;grid-template-columns:1fr 1fr;gap:calc(var(--u)*.8)}
+    #passk .two div{border-radius:calc(var(--u)*.7);padding:calc(var(--u)*.8) calc(var(--u)*1);background:var(--bt)}
+    #passk .two b{display:block;font:800 calc(var(--u)*2.6)/1 var(--f-display);color:var(--bc)}
+    #passk .two span{display:block;margin-top:.35em;font-size:calc(var(--u)*1.0);color:var(--ink2);line-height:1.35}
+    #passk .chart{width:100%;height:100%;min-height:0}
+    #passk .grid{display:grid;gap:2px}
+    #passk .grid i{display:block;height:calc(var(--u)*1.1);border-radius:2px;background:var(--tint2)}
+    #passk .grid i.p{background:var(--ok)}
+  </style>
+  <div class="head"><div><div class="kick"><b>C</b>Hiểu thêm · không bắt buộc</div><h2>“Có lúc đúng” khác “lúc nào cũng đúng”</h2><p class="lede">pass@k: ít nhất một trong k lượt PASS. pass^k: <b>cả k lượt</b> đều PASS. Một trợ lý vận hành cần cái thứ hai. Kéo p (xác suất PASS mỗi lượt) và k.</p></div></div>
+  <div class="body c12">
+    <div class="col">
+      <div class="ctl">
+        <label class="range"><span>p mỗi lượt</span><input type="range" id="pkP" min="0.05" max="0.99" step="0.01" value="0.8"><output id="pkPo"></output></label>
+        <label class="range"><span>k lượt mỗi task</span><input type="range" id="pkK" min="1" max="8" step="1" value="3"><output id="pkKo"></output></label>
+      </div>
+      <div class="two">
+        <div style="--bc:var(--s1);--bt:var(--s1t)"><b id="pkAt"></b><span>pass@k = 1 − (1 − p)^k<br>tăng khi k tăng</span></div>
+        <div style="--bc:var(--s4);--bt:var(--s4t)"><b id="pkHat"></b><span>pass^k = p^k<br>giảm khi k tăng</span></div>
+      </div>
+      <div class="callout" id="pkRead"></div>
+      <p class="toy" style="margin:0">Toy: cùng p cho mọi task và các lượt độc lập. Lab tính pass^k bằng cách đếm thật trên từng task, k = 3.</p>
+    </div>
+    <div class="col">
+      <svg class="chart" id="pkChart" viewBox="0 0 460 250" preserveAspectRatio="xMidYMid meet" role="img" aria-label="pass@k và pass^k theo k"></svg>
+      <div class="card" style="padding:calc(var(--u)*.7) calc(var(--u)*.9)">
+        <span class="lbl" id="pkSimL"></span>
+        <div class="grid" id="pkSim"></div>
+      </div>
+    </div>
+  </div>
+  <div class="foot"><span>Định nghĩa pass^k: τ-bench (arXiv 2406.12045). Ví dụ: p = 0.8, k = 8 → pass^8 = 0.17.</span><button class="next" data-go="tokens">Tiếp →</button></div>
+</section>
+
+<section class="board" id="tokens" data-sec="s4" data-group="③ So sánh" data-title="Hiểu thêm · Token prompt mỗi call" style="--c:var(--s4);--ct:var(--s4t)">
+  <style>
+    #tokens .ctl{display:flex;flex-direction:column;gap:calc(var(--u)*.8)}
+    #tokens .range{grid-template-columns:calc(var(--u)*11) 1fr calc(var(--u)*7)}
+    #tokens .bars{display:flex;flex-direction:column;gap:calc(var(--u)*.7)}
+    #tokens .bar{display:grid;grid-template-columns:calc(var(--u)*12.5) 1fr calc(var(--u)*5.5);gap:calc(var(--u)*.7);align-items:center;font-size:calc(var(--u)*1.2)}
+    #tokens .bar .tr{display:flex;height:calc(var(--u)*2.8);border-radius:calc(var(--u)*.4);overflow:hidden;background:var(--tint)}
+    #tokens .bar .tr i{display:block;height:100%;transition:width .3s}
+    #tokens .bar b{font:700 calc(var(--u)*1.35)/1 var(--f-mono);text-align:right}
+    #tokens .stat b{font-size:calc(var(--u)*2.6)}
+    #tokens .stat span{font-size:calc(var(--u)*1.05)}
+    #tokens .task{font-size:calc(var(--u)*1.12);line-height:1.5}
+    #tokens .leg{display:flex;gap:calc(var(--u)*1.4);font-size:calc(var(--u)*.95);color:var(--ink2);flex-wrap:wrap}
+    #tokens .leg i{display:inline-block;width:1em;height:1em;border-radius:.2em;vertical-align:-.12em;margin-right:.4em}
+    #tokens .stats{gap:calc(var(--u)*2.6)}
+  </style>
+  <div class="head"><div><div class="kick"><b>E</b>Hiểu thêm · không bắt buộc</div><h2>Ví dụ few-shot được trả tiền ở mọi call</h2><p class="lede">Base cần ví dụ trong prompt; adapted mang ví dụ trong weights. Luật và schema thì cả hai đều gửi, vì đó là contract. Chọn contract và số call mỗi ngày.</p></div></div>
+  <div class="body c12">
+    <div class="col">
+      <div class="chips" id="tkC"></div>
+      <div class="bars" id="tkBars"></div>
+      <div class="leg"><span><i style="background:var(--s4)"></i>luật + schema (contract, luôn gửi)</span><span><i style="background:var(--s3)"></i>ví dụ few-shot (adapter thay thế phần này)</span></div>
+      <p class="small muted" style="margin:0" id="tkSrc"></p>
+      <div class="card tint task" id="tkTask"></div>
+    </div>
+    <div class="col">
+      <div class="ctl"><label class="range"><span>Số call mỗi ngày</span><input type="range" id="tkN" min="0" max="100" step="1" value="50"><output id="tkNo"></output></label></div>
+      <div class="stats">
+        <div class="stat"><b id="tkPer"></b><span>token prompt bớt mỗi call</span></div>
+        <div class="stat"><b id="tkDay"></b><span>token bớt mỗi ngày</span></div>
+        <div class="stat"><b id="tkMon"></b><span>mỗi 30 ngày</span></div>
+      </div>
+      <div class="callout warn"><b class="k">Chỉ thắng nếu adapted cũng làm đúng</b>Token bớt được vô nghĩa nếu pass^k thấp hơn. Vì vậy lab báo <b>token / task giải được</b>: lượt hỏng vẫn tính token, nên model hay hỏng sẽ tốn hơn.</div>
+      <p class="toy" style="margin:0">Số call mỗi ngày là giả định để minh hoạ. Token prompt mỗi call là số đo của lab.</p>
+    </div>
+  </div>
+  <div class="foot"><span>Many-shot (<code>--many</code>, 12 ví dụ) còn dài hơn: chi phí tăng tuyến tính theo số ví dụ (arXiv 2404.11018).</span><button class="next" data-go="export">Bước ④ →</button></div>
+</section>
+
+<!-- ④ EXPORT -->
+<section class="board" id="export" data-sec="s0" data-group="④ Export" data-title="Export GGUF (20′)" style="--c:var(--s0);--ct:var(--s0t)">
+  <style>
+    #export .flow{display:grid;grid-template-columns:repeat(5,1fr);gap:calc(var(--u)*1.1)}
+    #export .stg{position:relative;border:1px solid var(--line);border-radius:calc(var(--u)*.7);padding:calc(var(--u)*.7) calc(var(--u)*.8);cursor:pointer;background:var(--board);transition:background .15s,border-color .15s}
+    #export .stg b{display:block;font:700 calc(var(--u)*1.2)/1.2 var(--f-display)}
+    #export .stg span{display:block;margin-top:.25em;font:calc(var(--u)*.88)/1.35 var(--f-mono);color:var(--ink3)}
+    #export .stg.on{background:var(--ct);border-color:var(--c)}
+    #export .stg:not(:last-child)::after{content:"→";position:absolute;right:calc(var(--u)*-1.0);top:50%;transform:translateY(-50%);color:var(--ink3);font-weight:700;font-size:calc(var(--u)*1.1)}
+    #export .det{font-size:calc(var(--u)*1.25);line-height:1.5;min-height:calc(var(--u)*13)}
+    #export .det h4{margin:0 0 .3em;font:700 calc(var(--u)*1.45)/1.2 var(--f-display)}
+    #export .det p{margin:.2em 0}
+    #export .sz{display:flex;flex-direction:column;gap:calc(var(--u)*.45)}
+    #export .sz .r{display:grid;grid-template-columns:calc(var(--u)*6.5) 1fr calc(var(--u)*5.5);gap:calc(var(--u)*.6);align-items:center;font-size:calc(var(--u)*1.0)}
+    #export .sz .r i{display:block;height:calc(var(--u)*1.4);border-radius:calc(var(--u)*.3);background:var(--c)}
+    #export .sz .r b{font-family:var(--f-mono);text-align:right}
+  </style>
+  <div class="head"><div><div class="kick"><b>4</b>Bước ④ · 20 phút</div><h2>File đã export là một model mới, cho tới khi dev slice nói khác</h2><p class="lede">Gộp adapter vào weights, đổi sang GGUF, nén, phục vụ bằng llama-server, rồi chạy lại dev và so với điểm trước export. Bấm từng chặng.</p></div></div>
+  <div class="body" style="grid-template-rows:auto 1fr;gap:calc(var(--u)*1.3)">
+    <div class="flow" id="exFlow"></div>
+    <div class="c2" style="display:grid;gap:calc(var(--u)*1.8);min-height:0">
+      <div class="col">
+        <div class="card tint det" id="exDet"></div>
+        <pre class="term">python steps/4_export.py --adapter adapters/n21-lora --limit 30</pre>
+      </div>
+      <div class="col">
+        <div class="card">
+          <span class="lbl">Kích thước file, ước tính cho 0.6B</span>
+          <div class="sz">
+            <div class="r"><span>f16</span><i style="width:100%"></i><b>≈ 1.2 GB</b></div>
+            <div class="r"><span>Q8_0</span><i style="width:53%"></i><b>≈ 0.64 GB</b></div>
+            <div class="r"><span>Q4_K_M</span><i style="width:31%"></i><b>≈ 0.37 GB</b></div>
+          </div>
+          <p class="toy" style="margin:.5em 0 0">Ước tính = 0.6B tham số × bits/weight ÷ 8; bits/weight lấy từ ví dụ 8B trong README quantize của llama.cpp. File thật của bạn ghi trong <code>results/export.json</code>.</p>
+        </div>
+        <div class="callout warn"><b class="k">Thử thêm</b>Chạy lại với <code>--no-template-kwargs</code> (không gửi <code>enable_thinking=false</code>). Điểm thay đổi thế nào?</div>
+      </div>
+    </div>
+  </div>
+  <div class="foot"><span>Cần <code>results/adapted-tool-zero.json</code> từ bước ③ làm điểm trước export. llama.cpp pin build <code>b12977</code>: macOS <code>brew install llama.cpp</code>; Linux/Colab script tự tải.</span><button class="next" data-go="free">Đường tự do →</button></div>
+</section>
+
+<!-- ĐƯỜNG TỰ DO -->
+<section class="board" id="free" data-sec="s1" data-group="Đường tự do" data-title="Đường tự do: dữ liệu + benchmark của nhóm" style="--c:var(--s1);--ct:var(--s1t)">
+  <style>
+    #free .src{display:grid;grid-template-columns:auto 1fr;gap:calc(var(--u)*.55) calc(var(--u)*.9);font-size:calc(var(--u)*1.16);line-height:1.38;align-items:start}
+    #free .src i{font-style:normal;font:700 calc(var(--u)*.82)/1.6 var(--f-mono);color:var(--c);background:var(--ct);border-radius:calc(var(--u)*.35);padding:0 .5em;white-space:nowrap}
+    #free .src span{color:var(--ink2)}
+    #free .rules{display:grid;gap:calc(var(--u)*.45);margin:0;padding:0;list-style:none;font-size:calc(var(--u)*1.12);line-height:1.38}
+    #free .rules li{padding-left:1.3em;position:relative;color:var(--ink2)}
+    #free .rules li::before{content:"✓";position:absolute;left:0;color:var(--ok);font-weight:800}
+    #free .rules b{color:var(--ink)}
+    #free .pick{display:flex;flex-wrap:wrap;gap:calc(var(--u)*.45)}
+    #free .pick button{font:600 calc(var(--u)*1.02)/1.2 var(--f-body,inherit);padding:.45em .8em;border-radius:999px;border:1px solid var(--line);background:var(--card,transparent);color:var(--ink);cursor:pointer}
+    #free .pick button.on{background:var(--c);border-color:var(--c);color:#fff}
+    #free .out{display:grid;gap:calc(var(--u)*.6)}
+    #free .out .sc{font:800 calc(var(--u)*1.9)/1 var(--f-mono);color:var(--c)}
+    #free .out pre{margin:0;font-size:calc(var(--u)*.92);white-space:pre-wrap;word-break:break-word}
+    #free .out p{margin:0;font-size:calc(var(--u)*1.1);line-height:1.42;color:var(--ink2)}
+  </style>
+  <div class="head"><div><div class="kick"><b>★</b>Tuỳ chọn · chọn trước buổi</div><h2>Mang bài toán của nhóm, giữ nguyên cách đo</h2><p class="lede">Cùng câu hỏi trên bài toán của bạn: fine-tune có thắng prompt tốt nhất của chính model đó không? Dữ liệu, benchmark, cả model nhỏ: nhóm tự chọn.</p></div></div>
+  <div class="body" style="grid-template-rows:1fr;gap:calc(var(--u)*1.4)">
+    <div class="c2" style="display:grid;gap:calc(var(--u)*1.8);min-height:0">
+      <div class="col">
+        <span class="lbl">Mang gì đến cũng được, miễn đo được</span>
+        <div class="src">
+          <i>N19</i><div>Trajectory của môi trường nhóm tự dựng <span>→ dataset <code>messages</code>, có lượt <code>tool</code></span></div>
+          <i>N20</i><div>Harness của nhóm <span>→ bọc vào <code>episode(chat, item)</code></span></div>
+          <i>tự tìm</i><div>Dataset hoặc benchmark công khai <span>→ <code>--data hf:&lt;tên&gt;</code> hoặc JSONL. Kiểm tra license.</span></div>
+          <i>tự viết</i><div>200–500 example có kiểm tra <span>→ xem <code>examples/free/make_orders.py</code></span></div>
+        </div>
+        <span class="lbl" style="margin-top:calc(var(--u)*.6)">Luật đo không đổi</span>
+        <ul class="rules">
+          <li><b>Mask đúng chỗ:</b> bước ① in phần mang loss trên dữ liệu của bạn.</li>
+          <li><b>Base được prompt tốt nhất:</b> zero và few-shot, lấy cái tốt hơn.</li>
+          <li><b>Cùng item, cùng k</b> cho cả hai bên.</li>
+          <li><b>Held-out thật:</b> số item trùng với train nên là 0, hoặc phải giải thích.</li>
+          <li><b>Regression:</b> đo một thứ adapter không được train.</li>
+        </ul>
+        <pre class="term">python steps/1_mask_audit.py --data my.jsonl --split 0.15 --scorer json
+python steps/2_train.py   --data data/custom/train.jsonl
+python steps/3_compare.py --adapter adapters/n21-lora --bench data/custom/dev.jsonl</pre>
+      </div>
+      <div class="col">
+        <span class="lbl">Bạn muốn đo gì? Bấm để xem cách chấm gợi ý</span>
+        <div class="pick" role="group" aria-label="Loại bài toán">
+          <button type="button" data-k="json" class="on">Trích xuất JSON</button>
+          <button type="button" data-k="choice">Trắc nghiệm</button>
+          <button type="button" data-k="number">Toán có lời văn</button>
+          <button type="button" data-k="exact">Phân loại</button>
+          <button type="button" data-k="tool">Gọi tool nhiều lượt</button>
+          <button type="button" data-k="chrf">Viết lại / dịch</button>
+        </div>
+        <div class="card tint out" aria-live="polite">
+          <div class="sc" data-o="sc">json</div>
+          <pre class="term" data-o="ex"></pre>
+          <p data-o="why"></p>
+          <p data-o="blind"></p>
+        </div>
+        <p class="muted" style="margin:0;font-size:calc(var(--u)*1.05)">Không scorer nào hoàn hảo. Ghi điểm mù của scorer vào <code>submission/DATA_CARD.md</code>: lúc nào đúng mà bị chấm sai, lúc nào sai mà vẫn qua.</p>
+      </div>
+    </div>
+  </div>
+  <div class="foot"><span>Định dạng đầy đủ và 8 scorer: đầu file <code>labkit/custom.py</code> · README mục “Đường tự do”.</span><button class="next" data-go="submit">Nộp →</button></div>
+  <script>
+  (function () {
+    var B = document.getElementById("free"); if (!B) return;
+    var D = {
+      json: ["json", '{"id": "o1", "prompt": "lấy 2 tai nghe, ship Huế gấp", "reference": {"so_luong": 2, "tinh": "Huế"}, "scorer": "json"}',
+             "Đọc JSON đầu tiên trong câu trả lời. PASS khi mọi key của reference có mặt và đúng giá trị. Model thêm key khác thì vẫn qua.",
+             "Điểm mù: chỉ kiểm tra những key bạn đưa vào reference."],
+      choice: ["choice", '{"id": "q7", "prompt": "Biển báo tam giác viền đỏ nghĩa là? A. Cấm  B. Nguy hiểm  C. Chỉ dẫn", "reference": "B", "scorer": "choice"}',
+               "Lấy chữ cái A–J đầu tiên đứng riêng trong câu trả lời.",
+               "Điểm mù: model đoán bừa vẫn đúng khoảng 1/3. Hãy so với tỉ lệ đoán ngẫu nhiên."],
+      number: ["number", '{"id": "m3", "prompt": "3 thùng, mỗi thùng 12 chai. Bán 7 chai, còn bao nhiêu?", "reference": 29, "scorer": "number"}',
+               "Lấy số CUỐI CÙNG trong câu trả lời rồi so với reference. Đọc được cả “1,234.5”.",
+               "Điểm mù: lời giải sai mà ra đúng số vẫn qua. Muốn chấm cả lời giải thì cần score() riêng."],
+      exact: ["exact", '{"id": "t9", "prompt": "Ticket: app không đăng nhập được từ sáng", "reference": ["kỹ thuật"], "scorer": "exact"}',
+              "So sau khi chuẩn hoá: chữ thường, gộp khoảng trắng, bỏ dấu chấm cuối. reference có thể là danh sách các đáp án đều đúng.",
+              "Điểm mù: “Kỹ thuật ạ” bị chấm trượt. Dùng contains, hoặc dạy model chỉ trả về đúng nhãn."],
+      tool: ["episode()", 'def episode(chat, item):\n    r = chat(item["messages"], tools=TOOLS)\n    ...  # chạy tool, gửi kết quả, chấm state cuối\n    return ok',
+             "Bài nhiều lượt: viết load() và episode(chat, item) trong một file .py. Lab gọi hàm này k lần cho base và adapted, rồi tự cộng token.",
+             "Điểm mù: chấm câu chữ thay vì state cuối. Hãy đọc state như checker LogiX làm."],
+      chrf: ["chrf", '{"id": "r2", "prompt": "Viết lại cho lịch sự: gửi hàng chậm quá", "reference": "Đơn hàng đang đến chậm hơn dự kiến ạ.", "scorer": "chrf"}',
+             "chrF: độ trùng các cụm ký tự giữa câu trả lời và reference, từ 0 đến 1. PASS khi ≥ 0.5 (đổi bằng --threshold).",
+             "Điểm mù: câu đúng ý nhưng diễn đạt khác bị điểm thấp. Hãy xem cả mean_score, đừng chỉ nhìn PASS."]
+    };
+    var o = function (k) { return B.querySelector('[data-o="' + k + '"]'); };
+    function show(k) {
+      var d = D[k];
+      o("sc").textContent = d[0]; o("ex").textContent = d[1]; o("why").textContent = d[2]; o("blind").textContent = d[3];
+      B.querySelectorAll(".pick button").forEach(function (b) { b.classList.toggle("on", b.getAttribute("data-k") === k); });
+    }
+    B.querySelectorAll(".pick button").forEach(function (b) { b.addEventListener("click", function () { show(b.getAttribute("data-k")); }); });
+    show("json");
+  })();
+  </script>
+</section>
+
+<!-- NỘP -->
+<section class="board" id="submit" data-sec="s6" data-group="Nộp" data-title="Nộp gì, chấm thế nào" style="--c:var(--s6);--ct:var(--s6t)">
+  <style>
+    #submit .dl{display:grid;grid-template-columns:auto 1fr;gap:calc(var(--u)*1) calc(var(--u)*1.1);font-size:calc(var(--u)*1.4);line-height:1.4;align-items:start}
+    #submit .dl i{font-style:normal;display:grid;place-items:center;width:calc(var(--u)*2.8);height:calc(var(--u)*2.8);border-radius:calc(var(--u)*.5);background:var(--ct);color:var(--c);font:800 calc(var(--u)*1.1)/1 var(--f-display)}
+    #submit .dl b{display:block;font-family:var(--f-display)}
+    #submit .dl span{color:var(--ink2);font-size:.94em}
+    #submit .val{display:grid;grid-template-columns:repeat(5,1fr);gap:calc(var(--u)*.7)}
+    #submit .val div{border-top:calc(var(--u)*.3) solid var(--vc);padding-top:calc(var(--u)*.6);font-size:calc(var(--u)*1.16);color:var(--ink2);line-height:1.38}
+    #submit .val b{display:block;font:700 calc(var(--u)*1.45)/1.22 var(--f-display);color:var(--ink);margin-bottom:.25em}
+  </style>
+  <div class="head"><div><div class="kick"><b>5</b>Nộp · hạn 23h59 GMT+7</div><h2>Chấm theo cách đo, không theo ai thắng</h2><p class="lede">Adapter thua base nhưng đo trung thực vẫn được điểm tốt. Phần không chạy được nhưng nói rõ trong REPORT thì không bị trừ.</p></div></div>
+  <div class="body" style="grid-template-rows:1fr auto;gap:calc(var(--u)*1.4)">
+    <div class="c12" style="display:grid;gap:calc(var(--u)*1.8);min-height:0">
+      <div class="col">
+        <span class="lbl">Bốn thứ cần nộp</span>
+        <div class="dl">
+          <i>1</i><div><b>Mask audit kèm nhận xét</b><span><code>submission/mask_audit.md</code></span></div>
+          <i>2</i><div><b>Bảng base (prompt tốt nhất) vs adapted</b><span>pass^k, token / task giải được, regression, nhãn live/recorded · <code>results/</code> + <code>submission/REPORT.md</code></span></div>
+          <i>3</i><div><b>Round-trip sau export</b><span><code>results/export.json</code></span></div>
+          <i>4</i><div><b>Adapter + file GGUF</b><span>để link (Drive/HF) trong REPORT, không commit</span></div>
+        </div>
+      </div>
+      <div class="col">
+        <pre class="term">python verify.py      <span class="d"># kiểm tra deliverable, không chấm ai thắng</span></pre>
+        <div class="callout bad"><b class="k">Mất điểm nặng</b>Số liệu bịa, hoặc số trong REPORT lệch với <code>results/</code>. <code>verify.py</code> tìm đúng hai số pass^k của <code>compare.json</code> trong REPORT.</div>
+        <p class="muted" style="margin:0;font-size:calc(var(--u)*1.15)">Thí nghiệm tuỳ chọn (micro-sweep, …) là bonus, tối đa +10. Thang điểm: <code>RUBRIC.md</code>. Mỗi thành viên tự nộp link repo lên LMS, điền <code>TEAM.md</code> (xem <code>SUBMISSION.md</code>).</p>
+      </div>
+    </div>
+    <div>
+      <span class="lbl">Năm câu hỏi người chấm đặt ra (RUBRIC.md)</span>
+      <div class="val">
+        <div style="--vc:var(--s5)"><b>Mask audit</b>Có in và đọc mask trước khi train? Giải thích vì sao tool result bị loại?</div>
+        <div style="--vc:var(--s4)"><b>So sánh công bằng</b>Base có prompt tốt nhất? Cùng task IDs, cùng k?</div>
+        <div style="--vc:var(--s1)"><b>Regression</b>Có đo contract không train? Kết luận khớp với số?</div>
+        <div style="--vc:var(--s0)"><b>Round-trip sau export</b>GGUF có chạy lại trên dev, so với điểm trước export?</div>
+        <div style="--vc:var(--s6)"><b>Trung thực</b>Số khớp <code>results/</code>? Run nào live, run nào recorded? Giới hạn nói rõ?</div>
+      </div>
+    </div>
+  </div>
+  <div class="foot"><span>Mẫu báo cáo một trang: <code>submission/REPORT.md</code>. Điền mọi ô <code>[điền …]</code>.</span><button class="next" data-go="faq">Hỏi đáp + sự cố →</button></div>
+</section>
+
+<section class="board" id="faq" data-sec="s7" data-group="Nộp" data-title="Hỏi đáp + sự cố" style="--c:var(--s7);--ct:var(--s7t)">
+  <style>
+    #faq .acc{columns:2;column-gap:calc(var(--u)*2.2);font-size:calc(var(--u)*1.2)}
+    #faq .acc details{padding:.6em 0}
+    #faq .acc details{break-inside:avoid}
+    #faq .acc summary .pill{margin-left:auto;font-size:.72em}
+  </style>
+  <div class="head"><div><div class="kick"><b>?</b>Nộp</div><h2>Hỏi đáp và sự cố hay gặp</h2><p class="lede">Bấm một câu để mở. Không thấy câu của bạn: hỏi GV, hoặc tự quyết và ghi lý do vào REPORT.</p></div></div>
+  <div class="body" style="min-height:0;overflow:auto"><div class="acc" id="faqAcc"></div></div>
+  <div class="foot"><span>Guide này không chấm điểm. README và RUBRIC.md là nguồn chính.</span><button class="next" data-go="read">Đọc thêm →</button></div>
+</section>
+
+<section class="board" id="read" data-sec="s3" data-group="Nộp" data-title="Hiểu thêm · Đọc thêm" style="--c:var(--s3);--ct:var(--s3t)">
+  <style>
+    #read .list{display:grid;grid-template-columns:repeat(3,1fr);gap:calc(var(--u)*.2) calc(var(--u)*1.2);align-content:start;overflow:auto;min-height:0}
+    #read .it{display:grid;grid-template-columns:auto 1fr;align-content:start;align-items:start;gap:0 calc(var(--u)*.8);padding:calc(var(--u)*.45) 0;border-bottom:1px solid var(--line)}
+    #read .it.dim{display:none}
+    #read .it i{font-style:normal;grid-row:span 2;width:calc(var(--u)*2.4);height:calc(var(--u)*2.4);border-radius:calc(var(--u)*.5);display:grid;place-items:center;background:var(--tc);font-size:calc(var(--u)*1.1)}
+    #read .it a{font:700 calc(var(--u)*1.02)/1.3 var(--f-display);color:var(--ink);text-decoration:none}
+    #read .it a:hover{color:var(--c);text-decoration:underline}
+    #read .it a small{font:600 calc(var(--u)*.8)/1 var(--f-mono);color:var(--ink3);margin-left:.5em}
+    #read .it span{font-size:calc(var(--u)*.9);color:var(--ink2);line-height:1.38}
+    #read .it.star a::before{content:"★ ";color:var(--s8)}
+  </style>
+  <div class="head"><div><div class="kick"><b>F</b>Hiểu thêm · không bắt buộc</div><h2>Nguồn của các con số trong lab</h2><p class="lede">Bắt đầu với các mục ★. Lọc theo chủ đề; bấm tên để mở bản gốc (cần mạng).</p></div></div>
+  <div class="body" style="grid-template-rows:auto 1fr">
+    <div class="chips" id="readTopics"></div>
+    <div class="list" id="readList"></div>
+  </div>
+  <div class="foot"><span>Slide N21 có nguồn cho từng con số của bài giảng.</span><button class="next" data-go="start">Về đầu ↺</button></div>
+</section>
+
+  </div></div>
+</section>
+</div>
+
+<div class="search" id="search" role="dialog" aria-label="Tìm">
+  <div class="box"><input id="q" type="search" placeholder="Tìm: mask, pass^k, OOM, GGUF, recorded, verify…" autocomplete="off">
+    <ul id="qres"></ul><div class="hint"><kbd>↑</kbd> <kbd>↓</kbd> chọn · <kbd>Enter</kbd> mở · <kbd>Esc</kbd> đóng</div></div>
+</div>
+
+  </div></div>
+</section>
+</div>
+
+<div class="search" id="search" role="dialog" aria-label="Tìm">
+  <div class="box"><input id="q" type="search" placeholder="Tìm: verifier, exploit, dedupe, Ollama, README…" autocomplete="off">
+    <ul id="qres"></ul><div class="hint"><kbd>↑</kbd> <kbd>↓</kbd> chọn · <kbd>Enter</kbd> mở · <kbd>Esc</kbd> đóng</div></div>
+</div>
+
+<script>
+(function(){
+"use strict";
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+const NS="http://www.w3.org/2000/svg";
+const store={get(k,d){try{const v=localStorage.getItem("n21g:"+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem("n21g:"+k,JSON.stringify(v))}catch(e){}}};
+function el(tag,attrs,parent,text){const e=document.createElementNS(NS,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);if(text!=null)e.textContent=text;if(parent)parent.appendChild(e);return e}
+function h(html){const t=document.createElement("template");t.innerHTML=html.trim();return t.content.firstElementChild}
+function rng(seed){let s=seed>>>0;return()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296}}
+const fmt=(x,d=2)=>Number.isFinite(x)?x.toFixed(d):"–";
+
+/* ================= shell ================= */
+const boards=$$(".board"), toc=$("#toc"); let cur=0;
+const seen=new Set(store.get("seen",[]));
+let lastGroup="";
+boards.forEach((b,i)=>{
+  if(b.dataset.group!==lastGroup){lastGroup=b.dataset.group;toc.appendChild(h(`<h6>${lastGroup}</h6>`))}
+  const a=h(`<a href="#${b.id}"><i style="background:var(--${b.dataset.sec});color:var(--${b.dataset.sec})"></i><span>${b.dataset.title}</span></a>`);
+  a.addEventListener("click",e=>{e.preventDefault();show(i);$("#rail").classList.remove("open")});
+  toc.appendChild(a);b._a=a;
+});
+function show(i,push=true){
+  i=Math.max(0,Math.min(boards.length-1,i));
+  if(document.activeElement&&boards[cur].contains(document.activeElement))document.activeElement.blur();
+  boards[cur].classList.remove("on");boards[cur]._a.classList.remove("on");
+  cur=i;const b=boards[i];b.classList.add("on");b._a.classList.add("on");b._a.scrollIntoView({block:"nearest"});
+  seen.add(b.id);store.set("seen",[...seen]);boards.forEach(x=>x._a.classList.toggle("seen",seen.has(x.id)&&x!==b));
+  $("#crumb").textContent=b.dataset.group+" · "+b.dataset.title;
+  $("#count").textContent=(i+1)+" / "+boards.length;
+  const bar=$("#progbar");bar.style.width=((i+1)/boards.length*100)+"%";bar.style.setProperty("--cur",`var(--${b.dataset.sec})`);bar.style.background=`var(--${b.dataset.sec})`;
+  if(push)history.replaceState(null,"","#"+b.id);
+  document.title="N21 Lab Copilot · "+b.dataset.title;
+  if(b._onShow)b._onShow();
+}
+function go(id){const i=boards.findIndex(b=>b.id===id);if(i>=0)show(i)}
+document.addEventListener("click",e=>{const g=e.target.closest("[data-go]");if(g){e.preventDefault();go(g.dataset.go)}});
+$("#prev").onclick=()=>show(cur-1);$("#next").onclick=()=>show(cur+1);
+$("#menu").onclick=()=>$("#rail").classList.toggle("open");
+const typing=t=>t&&(t.tagName==="INPUT"&&t.type!=="range"&&t.type!=="checkbox"||t.tagName==="TEXTAREA");
+document.addEventListener("keydown",e=>{
+  if($("#search").classList.contains("on"))return;
+  if(typing(e.target))return;
+  if(e.metaKey||e.ctrlKey||e.altKey)return;
+  if(e.target.type==="range"&&(e.key==="ArrowLeft"||e.key==="ArrowRight"))return;
+  if(e.key==="ArrowRight"||e.key==="PageDown"){e.preventDefault();show(cur+1)}
+  else if(e.key==="ArrowLeft"||e.key==="PageUp"){e.preventDefault();show(cur-1)}
+  else if(e.key==="Home"){show(0)}else if(e.key==="End"){show(boards.length-1)}
+  else if(e.key==="/"){e.preventDefault();openSearch()}
+  else if(e.key==="d"||e.key==="D"){toggleTheme()}
+});
+/* theme */
+function applyTheme(t){if(t)document.documentElement.dataset.theme=t;else delete document.documentElement.dataset.theme;
+  const dark=t?t==="dark":matchMedia("(prefers-color-scheme: dark)").matches;$("#theme").textContent=dark?"☀ Sáng":"☾ Tối"}
+function toggleTheme(){const dark=document.documentElement.dataset.theme?document.documentElement.dataset.theme==="dark":matchMedia("(prefers-color-scheme: dark)").matches;
+  const t=dark?"light":"dark";store.set("theme",t);applyTheme(t)}
+applyTheme(store.get("theme",null));$("#theme").onclick=toggleTheme;
+/* copy buttons on terminals */
+$$("pre.term,pre.code").forEach(p=>{if(p.closest("#rcBody")||p.classList.contains("nocopy"))return;
+  if(p.classList.contains("code"))p.style.position="relative";
+  const b=h(`<button class="copy" type="button">copy</button>`);
+  b.onclick=()=>{const txt=p.innerText.replace(/^copy\n?/,"").split("\n").filter(l=>!/^\s*(FAIL|INFO|ĐỦ|CHƯA|#\s*hoặc)/.test(l)).map(l=>l.replace(/^\$ /,"")).join("\n").trim();
+    (navigator.clipboard?navigator.clipboard.writeText(txt):Promise.reject()).then(()=>{b.textContent="đã copy";b.classList.add("done");setTimeout(()=>{b.textContent="copy";b.classList.remove("done")},1400)}).catch(()=>{b.textContent="chọn tay"})};
+  p.prepend(b)});
+
+function acc(id,items,open=[]){$("#"+id).innerHTML=items.map(([q,a],i)=>`<details${open.includes(i)?" open":""}><summary>${q}</summary><div>${a}</div></details>`).join("")}
+const nf=x=>Math.round(x).toLocaleString("en-US");
+const esc=s=>s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+
+/* ================= A · mask chips ================= */
+(function(){
+/* Row A-0002, decision 3/4 (the default of steps/1_mask_audit.py), rendered the way the Qwen3 template does it.
+   kinds: tpl = template text · sys/user = prompt · prev = an earlier assistant turn · tool = tool result
+          gen = generation prompt (empty think block) · dec = the decision */
+const G1='{"id": "LX-0260", "customer_id": "C-002", "origin_hub": "CT1", "dest_city": "Cần Thơ", "status": "in_transit", "cold_chain": 0, "weight_kg": 1800, "promised_date": "2027-03-13", "vehicle_id": "XL-90"}';
+const G2='[{"vehicle_id": "XL-89", "type": "truck", "capacity_kg": 3000}, {"vehicle_id": "XL-87", "type": "truck", "capacity_kg": 5000}]';
+const call=(n,a)=>`<tool_call>\n{"name": "${n}", "arguments": ${a}}\n</tool_call><|im_end|>`;
+const SEG=[
+ ["tpl","<|im_start|>system\n"],
+ ["sys","Bạn là Trợ lý Vận hành của LogiX-VN (công ty hư cấu). Bạn làm việc bằng cách gọi tool.\n"],
+ ["col","5 luật vận hành LogiX-VN"],["col","# Tools · 6 tool schema (JSON) + cách gọi tool"],
+ ["tpl","<|im_end|>\n<|im_start|>user\n"],
+ ["user","Lo lx-0260 bi tre, doi sang xe khac phu hop giup toi."],
+ ["tpl","<|im_end|>\n<|im_start|>assistant\n"],
+ ["prev",call("get_shipment",'{"shipment_id": "LX-0260"}')],
+ ["tpl","\n<|im_start|>user\n"],
+ ["tool","<tool_response>\n"+G1+"\n</tool_response>"],
+ ["tpl","<|im_end|>\n<|im_start|>assistant\n"],
+ ["prev",call("find_vehicles",'{"hub": "CT1", "vehicle_type": "truck", "min_capacity_kg": 1800}')],
+ ["tpl","\n<|im_start|>user\n"],
+ ["tool","<tool_response>\n"+G2+"\n</tool_response>"],
+ ["tpl","<|im_end|>\n<|im_start|>assistant\n"],
+ ["gen","<think>\n\n</think>\n\n"],
+ ["dec",call("assign_vehicle",'{"shipment_id": "LX-0260", "vehicle_id": "XL-89"}')]];
+const WHAT={tpl:"Khung của chat template (role, token đặc biệt).",sys:"System prompt: vai trò của trợ lý.",col:"Phần thu gọn của system prompt. Chiếm phần lớn trong 1,194 token.",
+  user:"Câu của người dùng (không dấu, như người thật hay gõ).",prev:"Một lượt assistant TRƯỚC: tool call đã làm ở bước trước. Nó có dòng training riêng.",
+  tool:"Tool result: lời của thế giới (database trả về), không phải lời của model.",gen:"Generation prompt: khối think rỗng mà template viết trước lượt assistant cuối. Là context.",
+  dec:"Quyết định của dòng này: tool call model phải tự viết, kết thúc bằng <|im_end|> để biết dừng."};
+const MODES={
+ decision:{n:"37",pct:"/ 1,194 token · 3.1% · mode lab dùng",sup:["dec"],
+   why:"Chỉ quyết định cuối được tính loss: <code>&lt;tool_call&gt;</code> gọi <code>assign_vehicle</code> … <code>&lt;|im_end|&gt;</code>. Hai lượt trước có dòng training riêng của chúng."},
+ "all-assistant":{n:"106",pct:"/ 1,194 token · 8.9%",sup:["dec","prev"],
+   why:"Thêm hai lượt assistant trước. Nghe hợp lý, nhưng trong text này chúng đứng sau một prefix <b>không có</b> khối think rỗng, khác lúc inference (board D). Lab không dùng mode này."},
+ everything:{n:"1,194",pct:"/ 1,194 token · 100%",sup:["tpl","sys","col","user","prev","tool","gen","dec"],
+   why:"Model học viết lại cả system prompt, câu người dùng và <b>tool result</b> (chip đỏ). Train lên tool result là dạy model tự bịa observation."}};
+const F=$("#mxFlow");let mode=store.get("mxMode","decision"),selI=null;
+const parts=[];
+SEG.forEach(([k,t],si)=>{
+  if(k==="col"||k==="sys"){parts.push({k,t:k==="col"?"⋯ "+t+" ⋯":t.trim(),si,col:1});return}
+  const toks=t.split(/(<\|[a-z_]+\|>|<\/?[a-z_]+>|\n)/).filter(x=>x&&x!=="\n");
+  toks.forEach(x=>{
+    if(x==="<|im_start|>")parts.push({k:"br"});
+    if(/^</.test(x)){parts.push({k,t:x,si});return}
+    (k==="user"?x.split(/\s+/):x.split(/(?<=,)\s+/)).filter(Boolean).forEach(y=>parts.push({k,t:y,si}))})});
+parts.forEach((p,i)=>{if(p.k==="br"){if(i)F.appendChild(h(`<span class="tk br"></span>`));return}
+  const e=h(`<span class="tk${/^<\|/.test(p.t)||/^<\/?[a-z_]+>$/.test(p.t)?" sp":""}${p.col?" col":""}${p.k==="tool"?" trl":""}"></span>`);
+  e.textContent=p.t;e.onclick=()=>{selI=p.si;draw()};p.el=e;F.appendChild(e)});
+Object.keys(MODES).forEach(m=>{const c=h(`<button class="chip" type="button" data-m="${m}">${m}</button>`);c.onclick=()=>{mode=m;store.set("mxMode",m);draw()};$("#mxModes").appendChild(c)});
+function draw(){const M=MODES[mode];
+  $$("#mxModes .chip").forEach(c=>c.classList.toggle("on",c.dataset.m===mode));
+  parts.forEach(p=>{if(!p.el)return;p.el.classList.toggle("on",M.sup.includes(p.k));p.el.classList.toggle("hl",selI!=null&&p.si===selI)});
+  $("#mxN").textContent=M.n;$("#mxPct").textContent=M.pct;$("#mxWhy").innerHTML=M.why;
+  if(selI!=null){const k=SEG[selI][0],on=M.sup.includes(k);
+    $("#mxPiece").innerHTML=`<span class="lbl">Mảnh đang chọn</span>${WHAT[k]}<br><b style="color:var(--${on?(k==="tool"?"bad":"ok"):"ink3"})">${on?(k==="tool"?"Đang bị tính loss: sai.":"Được tính loss trong mode này."):"Chỉ là context trong mode này."}</b>`}}
+draw();
+})();
+
+/* ================= D · one row per decision ================= */
+(function(){
+const D=[{n:"get_shipment",prev:'giup toi.<|im_end|>'},{n:"find_vehicles",prev:'"vehicle_id": "XL-90"}\n</tool_response><|im_end|>'},
+  {n:"assign_vehicle",prev:'"capacity_kg": 5000}]\n</tool_response><|im_end|>'},{n:"trả lời",prev:'"vehicle_id": "XL-89"}\n</tool_response><|im_end|>'}];
+let whole=store.get("rwWhole",true),sel=0;
+const M=[["whole","Cả trajectory = 1 dòng"],["per","Mỗi quyết định = 1 dòng (lab)"]];
+M.forEach(([k,t])=>{const c=h(`<button class="chip" type="button" data-k="${k}">${t}</button>`);c.onclick=()=>{whole=k==="whole";store.set("rwWhole",whole);draw()};$("#rwMode").appendChild(c)});
+const bad=i=>whole&&i<3;
+function blk(i,state){return `<span class="bk ${state}" data-i="${i}">${D[i].n}</span>`}
+function draw(){
+  $$("#rwMode .chip").forEach(c=>c.classList.toggle("on",(c.dataset.k==="whole")===whole));
+  let html="";
+  if(whole){html=`<div class="ln"><b>1 dòng</b><span class="bk ctx">system + tools + user</span>`+D.map((d,i)=>`<span class="bk sup ${bad(i)?"bad":"good"}${i===sel?" sel":""}" data-i="${i}">${d.n}</span>`+(i<3?`<span class="bk tool">tool ↩</span>`:"")).join("")+`</div>`}
+  else{html=D.map((_,r)=>`<div class="ln"><b>dòng ${r+1}</b><span class="bk ctx">system + tools + user</span>`+D.slice(0,r+1).map((d,i)=>i<r?`<span class="bk" data-i="${i}">${d.n}</span><span class="bk tool">tool ↩</span>`:`<span class="bk sup good${i===sel?" sel":""}" data-i="${i}">${d.n}</span>`).join("")+`</div>`).join("")}
+  $("#rwTraj").innerHTML=html;
+  $$("#rwTraj .bk[data-i]").forEach(e=>e.onclick=()=>{sel=+e.dataset.i;draw()});
+  const p=esc(D[sel].prev).replace(/\n/g,"↵\n");
+  const inf=`<span class="d">…</span>${p}↵\n&lt;|im_start|&gt;assistant↵\n<span class="g">&lt;think&gt;↵↵&lt;/think&gt;↵↵</span>\n<span class="y">▸ quyết định ${sel+1}: ${D[sel].n}</span>`;
+  const mis=bad(sel);
+  const trn=`<span class="d">…</span>${p}↵\n&lt;|im_start|&gt;assistant↵\n`+(mis?`<span class="r">(không có khối think rỗng)</span>\n`:`<span class="g">&lt;think&gt;↵↵&lt;/think&gt;↵↵</span>\n`)+`<span class="y">▸ quyết định ${sel+1}: ${D[sel].n}</span>`;
+  $("#rwInf").innerHTML=inf;$("#rwTrn").innerHTML=trn;
+  const nb=whole?3:0;
+  $("#rwScore").innerHTML=`<span style="color:var(--${nb?"bad":"ok"})">${nb} / 4 lượt lệch prefix</span>`;
+  $("#rwNote").innerHTML=whole?(mis?`Quyết định ${sel+1} được học sau một prefix không bao giờ xuất hiện lúc inference. Đo trên Qwen3-0.6B (<code>data.position_check</code>): 3 trong 4 lượt lệch.`:"Lượt cuối là lượt duy nhất khớp: chỉ nó có khối think rỗng khi render cả trajectory.")
+    :"Mỗi dòng kết thúc ở một quyết định, nên quyết định nào cũng là lượt cuối và khớp với inference. 1 trajectory 4 quyết định → 4 dòng."}
+draw();
+})();
+
+/* ================= B · LoRA parameter counter ================= */
+(function(){
+const MODS=[["q_proj",1024,2048],["k_proj",1024,1024],["v_proj",1024,1024],["o_proj",2048,1024],["gate_proj",1024,3072],["up_proj",1024,3072],["down_proj",3072,1024]];
+const RS=[1,2,4,8,16,32,64,128],L=28,BASE=596049920,ALPHA=32;
+const PRE=[["all","all-linear (lab)",MODS.map(m=>m[0])],["qv","q, v (chỉ attention)",["q_proj","v_proj"]],["attn","q, k, v, o",["q_proj","k_proj","v_proj","o_proj"]]];
+let r=store.get("lrR",16),on=new Set(store.get("lrOn",MODS.map(m=>m[0])));
+RS.forEach(x=>{const c=h(`<button class="chip" type="button">${x}</button>`);c.dataset.r=x;c.onclick=()=>{r=x;draw()};$("#lrR").appendChild(c)});
+PRE.forEach(([k,t,ms])=>{const c=h(`<button class="chip" type="button">${t}</button>`);c.dataset.k=k;c.onclick=()=>{on=new Set(ms);draw()};$("#lrPre").appendChild(c)});
+MODS.forEach(([n,i,o])=>{const e=h(`<div class="mod" role="button" tabindex="0"><b>${n.replace("_proj","")}</b><span>${nf(i)} → ${nf(o)}</span><em></em></div>`);e.dataset.n=n;
+  const t=()=>{on.has(n)?on.delete(n):on.add(n);draw()};e.onclick=t;e.onkeydown=ev=>{if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();t()}};$("#lrMods").appendChild(e)});
+function fig(){const S=$("#lrFig");S.innerHTML="";const x0=20,y0=26,W=150,sc=W/1024,t=Math.max(1.5,r*sc);
+  el("text",{x:x0+W/2,y:y0-8,"text-anchor":"middle",style:"font:600 14px var(--f-body);fill:var(--ink2)"},S,"W · 1,024 × 1,024 · đóng băng");
+  el("rect",{x:x0,y:y0,width:W,height:W,rx:4,style:"fill:var(--s4t);stroke:var(--s4);stroke-width:2"},S);
+  el("text",{x:x0+W/2,y:y0+W/2+8,"text-anchor":"middle",style:"font:800 26px var(--f-display);fill:var(--s4)"},S,"W");
+  el("text",{x:x0+W+20,y:y0+W/2+8,"text-anchor":"middle",style:"font:700 24px var(--f-display);fill:var(--ink2)"},S,"+");
+  const bx=x0+W+40;
+  el("rect",{x:bx,y:y0,width:t,height:W,style:"fill:var(--s8)"},S);
+  el("text",{x:bx+t+6,y:y0+W+16,style:"font:600 13px var(--f-mono);fill:var(--ink2)"},S,`B: 1,024 × ${r}`);
+  const ax=bx+t+18;
+  el("rect",{x:ax,y:y0,width:W,height:t,style:"fill:var(--s8)"},S);
+  el("text",{x:ax,y:y0+t+16,style:"font:600 13px var(--f-mono);fill:var(--ink2)"},S,`A: ${r} × 1,024`);
+  el("text",{x:ax+W/2,y:y0+W/2+8,"text-anchor":"middle",style:"font:600 14px var(--f-body);fill:var(--ink3)"},S,"chỉ B và A được train");
+  el("text",{x:x0,y:y0+W+40,style:"font:13px var(--f-body);fill:var(--ink2)"},S,`W′ = W + (α/r)·B·A · α = ${ALPHA} → α/r = ${+(ALPHA/r).toFixed(3)} · vẽ đúng tỉ lệ`)}
+function draw(){store.set("lrR",r);store.set("lrOn",[...on]);
+  $$("#lrR .chip").forEach(c=>c.classList.toggle("on",+c.dataset.r===r));
+  PRE.forEach(([k,,ms],j)=>$$("#lrPre .chip")[j].classList.toggle("on",ms.length===on.size&&ms.every(m=>on.has(m))));
+  let per=0;const terms=[];
+  MODS.forEach(([n,i,o])=>{const v=r*(i+o),e=$(`#lrMods .mod[data-n="${n}"]`);e.classList.toggle("on",on.has(n));$("em",e).textContent=nf(v);if(on.has(n)){per+=v;terms.push(nf(v))}});
+  const tot=per*L,pct=tot/(BASE+tot)*100;
+  $("#lrTot").innerHTML=`${nf(tot)}<small>${tot?pct.toFixed(2)+"%":"–"}</small>`;
+  $("#lrAr").innerHTML=on.size?`mỗi layer: ${terms.join(" + ")}<br>= ${nf(per)} × ${L} layer = <b>${nf(tot)}</b><br>/ (${nf(BASE)} base + ${nf(tot)}) = ${pct.toFixed(2)}%`:"Chưa chọn layer nào: không có gì để train.";
+  const all=MODS.every(m=>on.has(m[0]))&&on.size===7,qv=on.size===2&&on.has("q_proj")&&on.has("v_proj");
+  $("#lrNote").innerHTML=all&&r===16?"<b>Cấu hình của lab:</b> 10,092,544 tham số = 1.67%, khớp số peft in ra khi train smoke."
+    :qv?`Chỉ attention: ít tham số hơn nhiều. Muốn so công bằng với r=16 all-linear (10,092,544) cần r ≈ ${Math.round(16*22528/5120)}. README (tuỳ chọn): <code>--target q_proj,v_proj</code>. LoRA Without Regret: gắn cả MLP thì tốt hơn.`
+    :all?`r gấp đôi → tham số gấp đôi. α/r = ${+(ALPHA/r).toFixed(3)}: với α cố định, r lớn thì mỗi đơn vị của B·A được nhân nhỏ hơn.`
+    :"Bấm một ô để bật/tắt LoRA trên layer đó. MLP (gate, up, down) chiếm phần lớn tham số.";
+  fig()}
+draw();
+})();
+
+/* ================= C · pass@k vs pass^k ================= */
+(function(){
+const P=$("#pkP"),K=$("#pkK");
+function draw(){const p=+P.value,k=+K.value;$("#pkPo").textContent=p.toFixed(2);$("#pkKo").textContent=k;
+  const at=1-Math.pow(1-p,k),hat=Math.pow(p,k);
+  $("#pkAt").textContent=at.toFixed(2);$("#pkHat").textContent=hat.toFixed(2);
+  $("#pkRead").innerHTML=`Với p = ${p.toFixed(2)}, k = ${k}: <b>${Math.round(at*100)}%</b> task có ít nhất một lượt đúng, nhưng chỉ <b>${Math.round(hat*100)}%</b> task đúng cả ${k} lượt.`+(k===1?" Với k = 1 hai số bằng nhau.":"");
+  const S=$("#pkChart");S.innerHTML="";const X=v=>50+(v-1)/7*390,Y=v=>215-v*190;
+  for(let g=0;g<=4;g++){const y=Y(g/4);el("line",{x1:50,x2:440,y1:y,y2:y,style:"stroke:var(--line);stroke-width:1"},S);el("text",{x:42,y:y+4,"text-anchor":"end",style:"font:13px var(--f-mono);fill:var(--ink3)"},S,(g/4).toFixed(2))}
+  for(let i=1;i<=8;i++)el("text",{x:X(i),y:236,"text-anchor":"middle",style:`font:${i===k?700:400} 14px var(--f-mono);fill:var(--${i===k?"ink":"ink3"})`},S,"k="+i);
+  el("line",{x1:X(k),x2:X(k),y1:Y(1),y2:Y(0),style:"stroke:var(--ink3);stroke-width:1;stroke-dasharray:4 4"},S);
+  [["s1",i=>1-Math.pow(1-p,i),"pass@k"],["s4",i=>Math.pow(p,i),"pass^k"]].forEach(([c,f,nm])=>{
+    const pts=[];for(let i=1;i<=8;i++)pts.push(X(i)+","+Y(f(i)));
+    el("polyline",{points:pts.join(" "),style:`fill:none;stroke:var(--${c});stroke-width:3`},S);
+    for(let i=1;i<=8;i++)el("circle",{cx:X(i),cy:Y(f(i)),r:i===k?6:3.5,style:`fill:var(--${c})`},S);
+    el("text",{x:X(8)-4,y:Y(f(8))+(c==="s1"?-10:-10),"text-anchor":"end",style:`font:700 16px var(--f-body);fill:var(--${c})`},S,nm)});
+  const r=rng(21+k),G=$("#pkSim");G.style.gridTemplateColumns=`repeat(${k},1fr)`;G.innerHTML="";let any=0,all=0;
+  for(let t=0;t<10;t++){let c=0;for(let j=0;j<k;j++){const ok=r()<p;c+=ok;G.appendChild(h(`<i class="${ok?"p":""}"></i>`))}any+=c>0;all+=c===k}
+  $("#pkSimL").textContent=`Mô phỏng 10 task × ${k} lượt · ${any} có ≥ 1 PASS · ${all} PASS cả ${k}`}
+[P,K].forEach(x=>x.oninput=draw);draw();
+})();
+
+/* ================= E · prompt tokens per call ================= */
+(function(){
+const C={tool:{zero:948,few:1896,src:"Contract A, đo bằng tokenizer Qwen3-0.6B: zero-shot 948 (luật + 6 tool schema), 4-shot 1,896."},
+         sql:{zero:255,few:487,src:"Contract B: zero-shot 255, 4-shot 487. Adapted chỉ dùng prompt zero cho SQL nếu train cả SQL (--contracts tool sql)."}};
+let c=store.get("tkC","tool");const N=$("#tkN");
+[["tool","A · tool-call"],["sql","B · SQL"]].forEach(([k,t])=>{const b=h(`<button class="chip" type="button">${t}</button>`);b.dataset.k=k;b.onclick=()=>{c=k;store.set("tkC",c);draw()};$("#tkC").appendChild(b)});
+const calls=v=>{const x=Math.pow(10,1+4*v/100),m=Math.pow(10,Math.floor(Math.log10(x)));return Math.round(x/m*2)/2*m};
+function draw(){const d=C[c],n=calls(+N.value),mx=1896,per=d.few-d.zero;
+  $$("#tkC .chip").forEach(b=>b.classList.toggle("on",b.dataset.k===c));
+  $("#tkBars").innerHTML=[["base · few (4 ví dụ)",d.zero,d.few-d.zero],["adapted · zero",d.zero,0]].map(([t,a,b])=>
+    `<div class="bar"><span>${t}</span><div class="tr"><i style="width:${a/mx*100}%;background:var(--s4)"></i><i style="width:${b/mx*100}%;background:var(--s3)"></i></div><b>${nf(a+b)}</b></div>`).join("");
+  $("#tkSrc").textContent=d.src;
+  $("#tkTask").innerHTML=c==="tool"?`<b>Một task “đổi xe” = 4 call</b> (get_shipment → find_vehicles → assign_vehicle → trả lời). Phần ví dụ được gửi lại ở cả 4 call: <b>4 × ${nf(per)} = ${nf(4*per)}</b> token prompt thêm cho một task, chưa kể lịch sử hội thoại dài dần.`
+    :`<b>Một câu hỏi SQL = 1 call.</b> Phần ví dụ: <b>${nf(per)}</b> token prompt thêm cho mỗi câu hỏi.`;
+  $("#tkNo").textContent=nf(n);
+  $("#tkPer").textContent=nf(per);$("#tkDay").textContent=nf(per*n);$("#tkMon").textContent=nf(per*n*30)}
+N.oninput=draw;draw();
+})();
+
+/* ================= export flow ================= */
+(function(){
+const ST=[
+ ["merge","W + (α/r)·B·A","Gộp adapter vào weights","Cộng B·A vào W, ra một checkpoint bình thường ở <code>out/merged</code>. Không còn adapter riêng, không thêm độ trễ lúc chạy (LoRA paper).","Merge sai model gốc hoặc sai adapter: file vẫn ra, chỉ có điểm dev mới cho biết."],
+ ["convert","convert_hf_to_gguf.py","Đổi sang GGUF f16","Một file <code>n21-f16.gguf</code> chứa weights + tokenizer + <b>chat template</b>. Converter lấy từ đúng tag <code>b12977</code> của llama.cpp.","Template trong GGUF là bản sao riêng. Script in ra <code>chat template stored in GGUF: yes/NO</code>."],
+ ["quant","llama-quantize","Nén Q8_0 / Q4_K_M","Ít bit hơn cho mỗi weight → file nhỏ hơn, chạy nhanh hơn trên CPU. Đổi lại có thể mất một chút chất lượng.","Nén càng mạnh, điểm càng dễ tụt. Bao nhiêu thì phải đo trên dev, đừng đoán."],
+ ["serve","llama-server --jinja","Phục vụ qua API","<code>--jinja</code>: server dùng chat template nằm <b>trong GGUF</b>, không phải template của transformers. Script gửi <code>enable_thinking=false</code> qua <code>chat_template_kwargs</code>.","Template khác hoặc thiếu <code>enable_thinking=false</code>: không có lỗi nào, chỉ có điểm tụt. Thử <code>--no-template-kwargs</code>."],
+ ["rerun","chạy lại dev slice","So với trước export","Cùng dev task, prompt zero, k = 3, cho từng file f16 / Q8_0 / Q4_K_M. So với <code>results/adapted-tool-zero.json</code>. Ghi <code>results/export.json</code>.","Thiếu file của bước ③ thì bước này dừng: chạy bước ③ trước."]];
+let s=store.get("exS",0);
+ST.forEach(([k,cmd,t],i)=>{const e=h(`<div class="stg" role="button" tabindex="0"><b>${t}</b><span>${cmd}</span></div>`);e.onclick=()=>{s=i;draw()};e.onkeydown=ev=>{if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();s=i;draw()}};$("#exFlow").appendChild(e)});
+function draw(){store.set("exS",s);$$("#exFlow .stg").forEach((e,i)=>e.classList.toggle("on",i===s));const[, ,t,d,w]=ST[s];
+  $("#exDet").innerHTML=`<h4>${s+1} · ${t}</h4><p>${d}</p><p class="small" style="color:var(--warn)"><b>Dễ hỏng ở đâu:</b> ${w}</p>`}
+draw();
+})();
+
+/* ================= reading ================= */
+(function(){
+const T={start:["★ Bắt đầu","s8t"],lora:["LoRA & PEFT","s8t"],prompt:["Train hay prompt","s3t"],eval:["Đo & so sánh","s4t"],tpl:["Template & export","s0t"],model:["Model & recipe","s5t"]};
+const IC={lora:"🧩",prompt:"⚖️",eval:"📏",tpl:"📦",model:"🧠"};
+const A="https://arxiv.org/abs/";
+const R=[
+ ["eval",1,"τ-bench","2024",A+"2406.12045","Agent + tool + user giả lập, chấm bằng state cuối của DB. Định nghĩa pass^k = cả k lượt đều đúng."],
+ ["lora",1,"LoRA","2021",A+"2106.09685","Trên GPT-3 175B: ít hơn 10,000× tham số train, ít hơn 3× bộ nhớ GPU, không thêm độ trễ sau merge."],
+ ["lora",1,"LoRA Without Regret","Thinking Machines 2025","https://thinkingmachines.ai/blog/lora/","Bằng full FT trên dataset nhỏ và vừa; gắn vào mọi layer kể cả MLP; LR ≈ 10× full FT; không thích batch lớn."],
+ ["tpl",1,"TRL · SFT Trainer","Hugging Face","https://huggingface.co/docs/trl/main/sft_trainer","assistant_only_loss cần {% generation %} trong template; template Qwen3 không có, nên phải in mask ra để kiểm."],
+ ["prompt",1,"Many-Shot In-Context Learning","2024",A+"2404.11018","Many-shot thường ngang fine-tuning, nhưng chi phí inference tăng tuyến tính theo số ví dụ."],
+ ["lora",0,"LoRA Learns Less and Forgets Less","2024",A+"2405.09673","LoRA kém full FT ở code/toán, nhưng giữ được nhiều khả năng ngoài miền hơn: lý do vẫn phải đo regression."],
+ ["lora",0,"QLoRA","2023",A+"2305.14314","NF4 + double quantization + paged optimizer; 65B trên một GPU 48 GB. Với 0.6B thì không cần."],
+ ["lora",0,"PEFT · LoRA reference","Hugging Face","https://huggingface.co/docs/peft/main/en/package_reference/lora","Mọi tham số của LoraConfig: r, lora_alpha, target_modules, init."],
+ ["prompt",0,"ICL vs fine-tuning (Lampinen et al.)","2025",A+"2505.00661","Trong thí nghiệm có kiểm soát, ICL tổng quát hoá linh hoạt hơn FT."],
+ ["prompt",0,"LoRA Land","2024",A+"2405.00732","310 adapter, 10 base, 31 task hẹp: trung bình +34 điểm so với base. Số gộp, theo task."],
+ ["prompt",0,"LIMA","2023",A+"2305.11206","1,000 ví dụ chọn kỹ: SFT dạy phong cách và định dạng, kiến thức đến từ pretraining."],
+ ["eval",0,"Fine-tuning compromises safety (Qi et al.)","2023",A+"2310.03693","10 ví dụ đối nghịch phá được safety; fine-tune lành tính cũng làm nó giảm. Đo cả thứ không train."],
+ ["tpl",0,"llama.cpp · quantize README","GitHub","https://github.com/ggml-org/llama.cpp/blob/master/tools/quantize/README.md","Bits/weight của từng kiểu quant (Q8_0 8.50 · Q4_K_M 4.89, ví dụ 8B)."],
+ ["tpl",0,"llama.cpp · llama-server","GitHub","https://github.com/ggml-org/llama.cpp/tree/master/tools/server","API kiểu OpenAI; --jinja dùng chat template trong GGUF."],
+ ["tpl",0,"llama.cpp issue #18895","GitHub","https://github.com/ggml-org/llama.cpp/issues/18895","Một ca template tuỳ chỉnh trong GGUF bị từ chối."],
+ ["tpl",0,"Llama 3: eot_id vs end_of_text","GitHub","https://github.com/meta-llama/llama3/issues/104","Token dừng sai → model nói tràn sang lượt sau. Template không chỉ là định dạng."],
+ ["model",0,"Qwen3 Technical Report","2025",A+"2505.09388","~36T token, 119 ngôn ngữ, 0.6B–235B; model nhỏ được distill từ model lớn."],
+ ["model",0,"Qwen/Qwen3-0.6B","Hugging Face","https://huggingface.co/Qwen/Qwen3-0.6B","Model card, Apache-2.0, config.json (shape dùng trong board B)."]];
+let topic=null;const L=$("#readList");
+R.forEach(([k,star,t,y,u,d])=>{const e=h(`<div class="it${star?" star":""}" data-k="${k}"><i style="--tc:var(--${T[k][1]})">${IC[k]}</i><a target="_blank" rel="noopener" href="${u}">${t}<small>${y}</small></a><span>${d}</span></div>`);L.appendChild(e)});
+function draw(){$$("#readTopics .chip").forEach(c=>c.classList.toggle("on",c.dataset.k===topic));
+  $$(".it",L).forEach(e=>e.classList.toggle("dim",!!topic&&(topic==="start"?!e.classList.contains("star"):e.dataset.k!==topic)))}
+Object.entries(T).forEach(([k,[t]])=>{const c=h(`<button class="chip" type="button" data-k="${k}">${t}</button>`);c.onclick=()=>{topic=topic===k?null:k;draw()};$("#readTopics").appendChild(c)});
+draw();
+})();
+
+/* ================= faq ================= */
+const SC=`<span class="pill" style="--c:var(--bad);--ct:var(--badt)">sự cố</span>`;
+acc("faqAcc",[
+ [`Hết bộ nhớ GPU (CUDA out of memory) ${SC}`,`Bước ③: thêm <code>--limit 20</code>, hoặc giảm <code>--batch</code> (mặc định 16), ví dụ <code>--batch 4</code>. Đừng trộn run có <code>--limit</code> khác nhau. Bước ②: chạy <code>--smoke</code> trước; trên GPU script đã dùng batch 2 + gradient checkpointing; vẫn OOM thì thêm <code>--batch 1</code> (effective batch vẫn là 8). Vẫn không được: restart runtime rồi chạy lại, hoặc dùng adapter recorded.`],
+ [`T4 không có bf16? ${SC}`,`Đúng: T4 là compute 7.5, bf16 cần ≥ 8.0. <code>labkit/device.py</code> tự chọn fp16 và in <code>compute 7.x &lt; 8.0 → fp16</code>. Đừng ép bf16: <code>torch.cuda.is_bf16_supported()</code> trả True trên T4 vì tính cả giả lập, chạy chậm mà không báo lỗi.`],
+ [`Không có GPU`,`Mac (MPS) và CPU chạy được bước ①, ③, ④. Bước ②: dùng adapter tham chiếu của GV, chạy <code>--adapter &lt;adapter của GV&gt; --label recorded</code> ở bước ③. Ghi rõ trong REPORT.`],
+ [`Colab ngắt phiên giữa chừng ${SC}`,`Colab miễn phí giới hạn thời gian dùng GPU và có thể ngắt khi để yên. Chạy liền các bước; sau mỗi bước, lưu <code>adapters/</code> và <code>results/</code> ra Drive hoặc commit (GGUF thì không commit). Mất adapter mà hết giờ: dùng recorded và ghi rõ.`],
+ [`Bước ① báo AssertionError ${SC}`,`<code>tool results must never carry loss</code>: mask đang tính loss lên tool result. <code>the decision must end with the stop token</code>: phần được train không kết thúc ở <code>&lt;|im_end|&gt;</code>, model sẽ không học cách dừng. <code>the inference prompt must be a prefix of the training text</code>: prompt lúc chạy khác text lúc train, thường do sửa prompt hay template ở một chỗ mà quên chỗ kia. Lab cũ từng gặp: mọi adapter được 0.000 dù loss rất đẹp. Mọi prompt nằm ở <code>labkit/prompts.py</code>.`],
+ [`Lỗi “task_id(s) outside the train split” ${SC}`,`Một dòng training đến từ task dev/test. Hay gặp khi dùng trajectory N19 của nhóm: lọc chỉ giữ task của split train. Một task bị lọt làm phồng điểm dev cho mọi dòng của nó.`],
+ [`Lỗi “has N tokens &gt; max_length” ${SC}`,`Tăng <code>max_length</code> (mặc định 1536 trong <code>labkit/train.py</code>), đừng cắt bớt: cắt sẽ cắt mất chính quyết định cần học.`],
+ [`Base được 0 hết, có sai không?`,`Không hẳn. Lượt đo thử (6 task dev, greedy) cho base 0.6B 0/6 ở tool contract, cả zero-shot lẫn 4-shot. Đọc <code>failures</code> và <code>samples</code> trong <code>results/*.json</code> để biết vì sao, và ghi vào REPORT.`],
+ [`Bước ④ dừng vì thiếu file ${SC}`,`Bước ④ so với <code>results/adapted-tool-zero.json</code> của bước ③: chạy bước ③ trước. Lỗi <code>llama-server exited</code> / <code>did not become healthy</code>: đọc dòng lỗi script in ra. Server chạy ở port 8090 (Colab đã giữ 8080); nếu port vẫn bận, thêm <code>--port 8095</code>.`],
+ [`Dùng TRL, Unsloth hay code của mình được không?`,`Được. Giữ ba điều: đã in và đọc mask, chấm trên cùng dev task IDs và cùng k, mỗi run có nhãn live/recorded. Adapter định dạng PEFT đưa thẳng vào <code>steps/3_compare.py --adapter</code> được.`],
+ [`verify.py báo FAIL ở dòng REPORT`,`REPORT phải chứa đúng hai số pass^k của <code>results/compare.json</code>, viết 2 chữ số thập phân (ví dụ 0.42), và không còn ô <code>[điền …]</code>.`],
+ [`Xong sớm thì làm gì? (tuỳ chọn, không chấm)`,`Micro-sweep <code>--r 4/16/64</code> × <code>--lr 5e-5/2e-4/5e-4</code>, mỗi lần đổi một thứ · <code>--target q_proj,v_proj</code> với số tham số tương đương · train cả hai contract <code>--contracts tool sql</code> (khi đó regression đo bằng gì?) · dùng trajectory N19 của nhóm: mỗi dòng cần <code>task_id</code>, <code>contract</code>, <code>user</code>, <code>messages</code>, <code>verdict.ok</code>.`]],[0,4]);
+/* ================= search ================= */
+const norm=s=>s.normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/đ/g,"d").replace(/Đ/g,"D").toLowerCase();
+const plain=b=>{const c=b.cloneNode(true);c.querySelectorAll("style,script,svg").forEach(x=>x.remove());return c.textContent.replace(/\s+/g," ")};
+const IDX=boards.map((b,i)=>{const raw=plain(b);return{i,t:b.dataset.title,g:b.dataset.group,c:b.dataset.sec,raw,x:norm(b.dataset.title+" "+raw)}});
+function openSearch(){$("#search").classList.add("on");$("#q").value="";runQ();$("#q").focus()}
+function closeSearch(){$("#search").classList.remove("on");$("#q").blur()}
+let qsel=0;
+function runQ(){const q=norm($("#q").value.trim()),ul=$("#qres");ul.innerHTML="";const words=q.split(/\s+/).filter(Boolean);
+  const res=IDX.map(d=>{let sc=0;for(const w of words){if(norm(d.t).includes(w))sc+=5;const k=d.x.split(w).length-1;if(!k)return null;sc+=Math.min(k,5)}return{d,sc}}).filter(Boolean).sort((a,b)=>b.sc-a.sc).slice(0,9);
+  res.forEach(({d},j)=>{let snip="";if(words.length){const k=d.x.indexOf(words[0]);const raw=d.raw;snip=k>=0?"…"+raw.substr(Math.max(0,k-30),90)+"…":""}
+    const li=h(`<li><i style="background:var(--${d.c})"></i><b>${d.g} · ${d.t}</b><span></span></li>`);$("span",li).textContent=snip||" ";li.onclick=()=>{closeSearch();show(d.i)};ul.appendChild(li)});
+  qsel=0;$$("li",ul).forEach((l,j)=>l.classList.toggle("sel",j===0))}
+$("#q").addEventListener("input",runQ);
+$("#q").addEventListener("keydown",e=>{const ls=$$("#qres li");if(e.key==="Escape")closeSearch();else if(e.key==="ArrowDown"){e.preventDefault();qsel=Math.min(ls.length-1,qsel+1)}else if(e.key==="ArrowUp"){e.preventDefault();qsel=Math.max(0,qsel-1)}else if(e.key==="Enter"&&ls[qsel]){ls[qsel].click()}ls.forEach((l,j)=>l.classList.toggle("sel",j===qsel))});
+$("#search").addEventListener("click",e=>{if(e.target.id==="search")closeSearch()});
+$("#openSearch").onclick=openSearch;
+
+/* ================= start ================= */
+const startId=location.hash.slice(1);const si=boards.findIndex(b=>b.id===startId);
+show(si>=0?si:0,false);
+window.addEventListener("hashchange",()=>{const i=boards.findIndex(b=>b.id===location.hash.slice(1));if(i>=0&&i!==cur)show(i,false)});
+window.__n21guide={boards:boards.length,show};
+})();
+</script>
+</body>
+</html>
